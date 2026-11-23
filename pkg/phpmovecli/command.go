@@ -23,7 +23,7 @@ func NewCommand(resolve func(string) (string, error)) *cobra.Command {
 	if resolve == nil {
 		resolve = ResolveRoot
 	}
-	var rootFlag, out string
+	var rootFlag, out, journalDir string
 	var skip []string
 	var diff, acceptWarnings bool
 	cmd := &cobra.Command{Use: "move", Short: "Plan and apply reviewed PHP file or directory moves", Long: `Move an exact project-relative file or directory to a destination that does not exist.
@@ -67,6 +67,7 @@ No PHP, Git, network, deployment or Composer commands are executed.`, SilenceUsa
 	}
 	apply := &cobra.Command{Use: "apply PLAN", Short: "Revalidate a saved plan, back up sources and apply the move", Args: cobra.ExactArgs(1)}
 	apply.Flags().BoolVar(&acceptWarnings, "accept-warnings", false, "acknowledge the manual review warnings in this exact plan")
+	apply.Flags().StringVar(&journalDir, "journal-dir", "", "private recovery directory outside the project (existing parent)")
 	apply.RunE = func(cmd *cobra.Command, args []string) error {
 		root, err := resolve(rootFlag)
 		if err != nil {
@@ -92,7 +93,7 @@ No PHP, Git, network, deployment or Composer commands are executed.`, SilenceUsa
 		if p.Root != root {
 			return fmt.Errorf("plan belongs to %s, active project is %s", p.Root, root)
 		}
-		receipt, err := phpmove.Apply(p, acceptWarnings)
+		receipt, err := phpmove.ApplyWithJournal(p, acceptWarnings, journalDir)
 		if err != nil {
 			return err
 		}

@@ -11,8 +11,8 @@ import (
 
 // Staging, atomic replacements and rollback all require the journal filesystem.
 // Check existing source files and destination ancestors before any source writes.
-func validateFilesystem(root *os.Root, plan *Plan) error {
-	base, err := root.Stat(".")
+func validateFilesystem(root *os.Root, plan *Plan, journal string) error {
+	base, err := root.Stat(journal)
 	if err != nil {
 		return err
 	}
@@ -53,5 +53,18 @@ func validateFilesystem(root *os.Root, plan *Plan) error {
 			return err
 		}
 	}
-	return check(".sf-move")
+	return nil
+}
+
+// Directory locks keep moves serialized even if callers choose different journals.
+func lockProject(root *os.Root) (func(), error) {
+	f, err := root.Open(".")
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		_ = f.Close()
+		return nil, fmt.Errorf("cannot acquire project move lock: %w", err)
+	}
+	return func() { _ = f.Close() }, nil
 }
