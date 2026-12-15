@@ -1,11 +1,12 @@
 package grep
 
 import (
+	"errors"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/sofia-ctx/sofia/pkg/cliflags"
 )
@@ -13,10 +14,12 @@ import (
 // NewCommand returns the `sf grep` Cobra command.
 func NewCommand() *cobra.Command {
 	var (
-		opts       Options
-		extFlag    string
-		ignoreFlag string
-		rootFlag   string
+		opts         Options
+		extFlag      string
+		ignoreFlag   string
+		rootFlag     string
+		ignoreCase   bool
+		patternFlags []string
 	)
 
 	cmd := &cobra.Command{
@@ -39,40 +42,66 @@ the footer. --max-bytes 0 disables the byte cap; otherwise the minimum is
 512. Follow page.next_offset with --offset. Oversized individual results
 return an error with required_bytes; retry the same offset with that limit.
 
+Use -e PATTERN for each explicit pattern, -i to ignore case, and --limit
+as an alias for --max-total. -l lists unique matching files; its limits and
+offset count files across all patterns, and --max-per-pattern does not apply.
+-C N adds numbered neighboring lines, and --group groups hits by file and
+enclosing scope. These three output options require the default text format;
+-l cannot be combined with --group or positive -C.
+
 A pattern that starts with "-" (e.g. "->method") looks like a flag; put "--"
 first so it's read as a pattern: sf grep -- "->method".`,
-		Args:         cliflags.MinArgs(1, `grep needs a pattern; try: sf grep "<regex>" [--root DIR]`),
 		SilenceUsage: true,
 	}
 
 	cmd.Flags().StringVar(&rootFlag, "root", ".", "directory to search (default: cwd)")
 	cmd.Flags().BoolVar(&opts.CaseSensitive, "case", true, "case-sensitive search")
-	cmd.Flags().BoolVar(&opts.WordBound, "word", false, "literal mode only: require whole-word match (word-char boundaries around the hit)")
+	cmd.Flags().BoolVarP(&ignoreCase, "ignore-case", "i", false, "ignore case (same as --case=false)")
+	cmd.Flags().BoolVarP(&opts.WordBound, "word", "w", false, "literal mode only: require whole-word match (word-char boundaries around the hit)")
+	cmd.Flags().StringArrayVarP(&patternFlags, "pattern", "e", nil, "search for this pattern; repeat for more patterns")
 	cmd.Flags().BoolVar(&opts.Regex, "regex", false, "treat patterns as Go regular expressions; --word is ignored")
+	cmd.Flags().BoolVarP(&opts.FilesOnly, "files-with-matches", "l", false, "list unique matching files; pagination counts files (default text format only)")
+	cmd.Flags().IntVarP(&opts.Context, "context", "C", 0, "show this many lines before and after each hit (default text format only)")
+	cmd.Flags().BoolVar(&opts.Group, "group", false, "group hits by file and enclosing scope (default text format only)")
 	cmd.Flags().StringVar(&extFlag, "ext", "", "comma-separated extensions to include (e.g. \"php,ts,vue\"); empty = all")
 	cmd.Flags().StringVar(&ignoreFlag, "ignore-dir", "", "comma-separated extra directory names to skip")
 	cmd.Flags().IntVar(&opts.MaxPerPattern, "max-per-pattern", 30, "limit hits per pattern (0 = unlimited)")
 	cmd.Flags().IntVar(&opts.MaxTotal, "max-total", 60, "limit hits across all patterns, in every format (0 = unlimited)")
+	cmd.Flags().IntVar(&opts.MaxTotal, "limit", 60, "alias for --max-total")
 	cmd.Flags().IntVar(&opts.MaxBytes, "max-bytes", DefaultMaxBytes, "maximum UTF-8 stdout bytes including footer (0 = unlimited; otherwise at least 512)")
 	cmd.Flags().IntVar(&opts.Offset, "offset", 0, "skip hits in the per-pattern capped result; use page.next_offset to continue")
 	cliflags.AttachFormatFlags(cmd, &opts.Format)
 
 	_ = cmd.RegisterFlagCompletionFunc("root", cliflags.DirOnly)
-
-	cmd.RunE = func(_ *cobra.Command, args []string) error {
-		opts.Root = rootFlag
-		opts.Patterns = args
-		opts.Exts = splitCSV(extFlag)
-		opts.ExtraIgnore = splitCSV(ignoreFlag)
-		if opts.Regex && opts.WordBound {
-			// --regex implicitly disables --word, but only emit a hint when
-			// the user explicitly asked for both (avoid silent surprise).
-			if cmd.Flags().Changed("word") {
-				fmt.Fprintln(os.Stderr, "note: --regex overrides --word; use \\b in your pattern instead")
-			}
-			opts.WordBound = false
+	cmd.SetFlagErrorFunc(func(c *cobra.Command, err error) error {
+		var unknown *pflag.NotExistError
+		if errors.As(err, &unknown) && strings.HasPrefix(unknown.GetSpecifiedShortnames(), ">") {
+			return fmt.Errorf("%w; use -- before a pattern beginning with '-': sf grep -- %q", err, "-"+unknown.GetSpecifiedShortnames())
 		}
-		return Run(opts, os.Stdout)
+		if c.HasParent() {
+			return c.Parent().FlagErrorFunc()(c, err)
+		}
+		return err
+	})
+
+	cmd.Args = func(c *cobra.Command, args []string) error {
+		if len(patternFlags) > 0 {
+			return nil
+		}
+		return cliflags.MinArgs(1, `grep needs a pattern; try: sf grep -e "<pattern>" [--root DIR]`)(c, args)
+	}
+	cmd.RunE = func(c *cobra.Command, args []string) error {
+		runOpts := opts
+		runOpts.Root = rootFlag
+		runOpts.Patterns = append(append([]string(nil), patternFlags...), args...)
+		runOpts.Exts = splitCSV(extFlag)
+		runOpts.ExtraIgnore = splitCSV(ignoreFlag)
+		runOpts.CaseSensitive = opts.CaseSensitive && !ignoreCase
+		if runOpts.Regex && runOpts.WordBound {
+			fmt.Fprintln(c.ErrOrStderr(), "note: --regex overrides --word; use \\b in your pattern instead")
+			runOpts.WordBound = false
+		}
+		return Run(runOpts, c.OutOrStdout())
 	}
 
 	return cmd

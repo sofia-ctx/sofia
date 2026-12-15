@@ -1,0 +1,63 @@
+package code
+
+import (
+	"bytes"
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+func numberedCLI(t *testing.T, args ...string) (string, error) {
+	t.Helper()
+	c := NewCommand()
+	c.SetArgs(args)
+	var out bytes.Buffer
+	c.SetOut(&out)
+	c.SilenceErrors = true
+	err := c.Execute()
+	return out.String(), err
+}
+
+func TestNumberedPHP(t *testing.T) {
+	t.Setenv("SOFIA_FOOTER", "off")
+	a := writeTmp(t, "a file.php", "<?php\r\nclass A {\r\n function go() {\r\n  echo 1;\r\n }\r\n function end() {}\r\n}\r\n")
+	b := writeTmp(t, "b.php", "<?php function go() {}")
+	want := a + ":3-5\n3:function go() {\n4:  echo 1;\n5: }\n" + a + ":6-6\n6:function end() {}\n"
+	out, err := numberedCLI(t, "--lines", a, "A::go", "end")
+	if err != nil || out != want {
+		t.Fatalf("single: %q, %v", out, err)
+	}
+	out, err = numberedCLI(t, a+"::A::go", b+"::go", a+"::end")
+	if err != nil || out != want+b+":1-1\n1:function go() {}\n" {
+		t.Fatalf("batch: %q, %v", out, err)
+	}
+}
+
+func TestNumberedPHPErrors(t *testing.T) {
+	a := writeTmp(t, "a.php", "<?php function go() {}")
+	b := writeTmp(t, "b.php", "<?php function invalid( {")
+	out, err := numberedCLI(t, "--json", a+"::missing", a+"::go", b+"::go", a+".php::go")
+	var results []map[string]any
+	if err == nil || json.Unmarshal([]byte(out), &results) != nil || len(results) != 4 ||
+		results[0]["symbol"] != "missing" || results[0]["error"] == nil || results[1]["symbol"] != "go" || results[1]["text"] != "function go() {}" || results[1]["start_line"] != float64(1) ||
+		results[2]["error"] == nil || results[3]["error"] == nil {
+		t.Fatalf("batch: %q, %v", out, err)
+	}
+	for _, args := range [][]string{{"-n", a}, {"--lines", "a.ts", "go"}, {a + "::"}, {a + "::go", b}, {"--lines", a, b + "::go"}, {a + "::go", "--brief"}, {"--lines", "*.php", "f"}} {
+		if out, err := numberedCLI(t, args...); err == nil || out != "" {
+			t.Errorf("%v: %q, %v", args, out, err)
+		}
+	}
+}
+
+func TestNumberedDedup(t *testing.T) {
+	dedupEnv(t, "numbered")
+	src := "<?php function go() {} function end() {}"
+	a, b := writeTmp(t, "a.php", src), writeTmp(t, "b.php", src)
+	for _, args := range [][]string{{a, "go"}, {"-n", a, "go"}, {a + "::go", b + "::end"}, {a + "::end", b + "::go"}, {b + "::go", a + "::end"}} {
+		out, err := numberedCLI(t, args...)
+		if err != nil || !strings.Contains(out, "function go") {
+			t.Fatalf("%v: %q, %v", args, out, err)
+		}
+	}
+}

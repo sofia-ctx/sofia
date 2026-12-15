@@ -108,3 +108,9 @@ by hand.
 sf refs <symbol> [--root DIR] [--ext go,php,ts,tsx,vue]
 sf history --tool refs --source agent   # tok_raw (the grep -rn equivalent) is written to summary
 ```
+
+## PHP declarations and citations
+
+On a PHP forum task, the target was five textual references and three numbered methods across two files. With footers disabled, `sf refs NAME --ext php --body` and one two-file `sf code` selection returned 5,628 bytes (1,409 estimated tokens in the call log). Separate refs and two code calls cost 5,574 bytes. The combined command saves a round trip, with 54 extra bytes identifying the declaration.
+
+Targeted `rg -nw` plus both whole files returned 12,315 bytes. An optimized script supplied with the exact three ranges in advance returned 5,333 bytes including the search. These are command output sizes. They exclude the work of finding those ranges and do not predict whole-session cost. Avoid requesting a body if references alone answer the question.

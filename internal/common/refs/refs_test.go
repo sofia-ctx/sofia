@@ -305,6 +305,9 @@ func TestJSONShape(t *testing.T) {
 	if err := json.Unmarshal(buf.Bytes(), &res); err != nil {
 		t.Fatalf("invalid JSON: %v\n%s", err, buf.String())
 	}
+	if strings.Contains(buf.String(), `"body":`) {
+		t.Errorf("default JSON must omit body: %s", buf.String())
+	}
 	if res.Symbol != "Target" || res.Defs != 1 || res.Uses != 0 || len(res.Refs) != 1 {
 		t.Errorf("unexpected shape: %+v", res)
 	}

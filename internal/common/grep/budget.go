@@ -19,7 +19,7 @@ const minMaxBytes = 512
 // the first unreturned hit in the same capped search result.
 func boundedOutput(raw *Result, opts Options) ([]byte, *Result, error) {
 	full := outputPage(raw, opts)
-	output, err := encodePage(full, opts.Format)
+	output, err := encodePage(full, opts)
 	if err != nil || opts.MaxBytes == 0 || len(output) <= opts.MaxBytes {
 		return output, full, err
 	}
@@ -29,7 +29,7 @@ func boundedOutput(raw *Result, opts Options) ([]byte, *Result, error) {
 		pageOpts.MaxTotal = n
 		page := outputPage(raw, pageOpts)
 		page.Page.ByteLimited = n < full.Page.Shown
-		data, err := encodePage(page, opts.Format)
+		data, err := encodePage(page, opts)
 		return data, page, err
 	}
 	best, page, err := encode(minimum)
@@ -74,12 +74,19 @@ func (e *outputLimitError) Error() string {
 	return fmt.Sprintf("max-bytes=%d cannot fit the next complete result; retry --offset %d --max-bytes %d (or --max-bytes 0)", e.MaxBytes, e.Offset, e.RequiredBytes)
 }
 
-func encodePage(page *Result, format string) ([]byte, error) {
+func encodePage(page *Result, opts Options) ([]byte, error) {
 	var output bytes.Buffer
 	counter := &calllog.Counter{W: &output}
-	switch format {
+	switch opts.Format {
 	case "", "toon":
-		renderTOON(counter, page, 0)
+		switch {
+		case opts.FilesOnly:
+			renderFiles(counter, page)
+		case opts.Group || opts.Context > 0:
+			renderContextual(counter, page, opts)
+		default:
+			renderTOON(counter, page, 0)
+		}
 	case "md":
 		renderMarkdown(counter, page, 0)
 	case "json":
@@ -87,8 +94,8 @@ func encodePage(page *Result, format string) ([]byte, error) {
 			return nil, err
 		}
 	default:
-		return nil, fmt.Errorf("unknown format %q (use toon|md|json)", format)
+		return nil, fmt.Errorf("unknown format %q (use toon|md|json)", opts.Format)
 	}
-	emit.FooterFor(counter, format, counter.Tokens, 0)
+	emit.FooterFor(counter, opts.Format, counter.Tokens, 0)
 	return output.Bytes(), nil
 }

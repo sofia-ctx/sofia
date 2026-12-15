@@ -11,6 +11,7 @@ import (
 	"io"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -30,6 +31,9 @@ type Options struct {
 	CaseSensitive bool
 	WordBound     bool
 	Regex         bool
+	FilesOnly     bool
+	Context       int
+	Group         bool
 	Exts          []string // file extensions to include (".php" etc.); empty = all
 	ExtraIgnore   []string // extra directory names to skip in addition to defaults
 	MaxPerPattern int      // 0 = unlimited
@@ -60,6 +64,9 @@ type Result struct {
 	Empty    []string         `json:"empty,omitempty"`
 	Skipped  int              `json:"skipped,omitempty"` // files skipped: binary or over-long lines
 	Page     *Page            `json:"page,omitempty"`
+
+	matchingFiles []string
+	contextLines  map[string][]string
 }
 
 // DefaultIgnoreDirs are the directories every project's grep should skip
@@ -100,6 +107,10 @@ func Run(opts Options, w io.Writer) error {
 	}
 	if opts.MaxTotal < 0 || opts.Offset < 0 || opts.MaxPerPattern < 0 {
 		err := fmt.Errorf("search limits and offset must be nonnegative (0 limit = unlimited)")
+		tracker.Finish(err)
+		return err
+	}
+	if err := validateOutputOptions(opts); err != nil {
 		tracker.Finish(err)
 		return err
 	}
@@ -147,7 +158,26 @@ func Run(opts Options, w io.Writer) error {
 	return renderErr
 }
 
+func validateOutputOptions(opts Options) error {
+	if opts.Context < 0 {
+		return fmt.Errorf("--context must be nonnegative")
+	}
+	if opts.FilesOnly && (opts.Group || opts.Context > 0) {
+		return fmt.Errorf("--files-with-matches cannot be combined with --group or positive --context")
+	}
+	if (opts.FilesOnly || opts.Group || opts.Context > 0) && opts.Format != "" && opts.Format != "toon" {
+		return fmt.Errorf("--files-with-matches, --group and --context require the default text format")
+	}
+	return nil
+}
+
 func summary(opts Options, r *Result) map[string]any {
+	if opts.FilesOnly {
+		return map[string]any{
+			"patterns": opts.Patterns, "format": opts.Format, "skipped": r.Skipped,
+			"files_only": true, "total_files": len(r.matchingFiles),
+		}
+	}
 	total := 0
 	for _, p := range r.Patterns {
 		total += len(p.Hits)
@@ -160,6 +190,8 @@ func summary(opts Options, r *Result) map[string]any {
 		"regex":      opts.Regex,
 		"skipped":    r.Skipped,
 		"raw_tokens": plainTokens(r), // bare `grep -rn` equivalent, vs the TOON out_tokens
+		"group":      opts.Group,
+		"context":    opts.Context,
 	}
 }
 
@@ -214,10 +246,20 @@ func scan(opts Options, root string) (*Result, error) {
 		path      string
 		hits      []matcher.Hit
 		enclosing func(int) string
+		lines     []string
+	}
+	// Repeated patterns produce one result section and one set of hits.
+	patterns := make([]string, 0, len(opts.Patterns))
+	seen := make(map[string]bool, len(opts.Patterns))
+	for _, pattern := range opts.Patterns {
+		if !seen[pattern] {
+			patterns = append(patterns, pattern)
+			seen[pattern] = true
+		}
 	}
 	results := make(chan fileResult, runtime.NumCPU()*2)
 	mopts := matcher.Options{
-		Patterns:  opts.Patterns,
+		Patterns:  patterns,
 		Case:      opts.CaseSensitive,
 		WordBound: opts.WordBound,
 		Regex:     opts.Regex,
@@ -247,8 +289,16 @@ func scan(opts Options, root string) (*Result, error) {
 				if len(hits) == 0 {
 					continue
 				}
+				if opts.FilesOnly {
+					results <- fileResult{path: path}
+					continue
+				}
 				ext := strings.ToLower(filepath.Ext(path))
-				results <- fileResult{path: path, hits: hits, enclosing: codectx.ForFile(lines, ext)}
+				match := fileResult{path: path, hits: hits, enclosing: codectx.ForFile(lines, ext)}
+				if opts.Context > 0 {
+					match.lines = lines
+				}
+				results <- match
 			}
 		}()
 	}
@@ -257,18 +307,29 @@ func scan(opts Options, root string) (*Result, error) {
 		close(results)
 	}()
 
-	byPattern := make(map[string]*PatternResult, len(opts.Patterns))
-	for _, p := range opts.Patterns {
+	byPattern := make(map[string]*PatternResult, len(patterns))
+	for _, p := range patterns {
 		byPattern[p] = &PatternResult{Pattern: p}
 	}
-	fileSetByPattern := make(map[string]map[string]bool, len(opts.Patterns))
-	for _, p := range opts.Patterns {
+	fileSetByPattern := make(map[string]map[string]bool, len(patterns))
+	for _, p := range patterns {
 		fileSetByPattern[p] = make(map[string]bool)
 	}
 
+	final := &Result{}
+	if opts.Context > 0 {
+		final.contextLines = make(map[string][]string)
+	}
 	for fr := range results {
 		rel, _ := filepath.Rel(root, fr.path)
 		rel = filepath.ToSlash(rel)
+		if opts.FilesOnly {
+			final.matchingFiles = append(final.matchingFiles, rel)
+			continue
+		}
+		if opts.Context > 0 {
+			final.contextLines[rel] = fr.lines
+		}
 		for _, h := range fr.hits {
 			pr := byPattern[h.Pattern]
 			if pr == nil {
@@ -291,8 +352,12 @@ func scan(opts Options, root string) (*Result, error) {
 		return nil, scanErr
 	}
 
-	final := &Result{Skipped: int(skipped)}
-	for _, p := range opts.Patterns {
+	final.Skipped = int(skipped)
+	if opts.FilesOnly {
+		slices.Sort(final.matchingFiles)
+		return final, nil
+	}
+	for _, p := range patterns {
 		pr := byPattern[p]
 		if len(pr.Hits) == 0 {
 			final.Empty = append(final.Empty, p)

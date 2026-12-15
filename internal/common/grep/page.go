@@ -5,8 +5,8 @@ import (
 	"io"
 )
 
-// Page describes a stable window after applying per-pattern limits. Total
-// still counts every match; Eligible excludes those omitted by those limits.
+// Page describes a stable window of hits, or of unique files in files-only
+// mode. For hits, Eligible excludes those omitted by per-pattern limits.
 type Page struct {
 	Total       int  `json:"total"`
 	Eligible    int  `json:"eligible"`
@@ -19,6 +19,18 @@ type Page struct {
 
 func outputPage(r *Result, opts Options) *Result {
 	out := *r
+	if opts.FilesOnly {
+		total := len(r.matchingFiles)
+		start := min(opts.Offset, total)
+		shown := total - start
+		if opts.MaxTotal > 0 {
+			shown = min(shown, opts.MaxTotal)
+		}
+		out.matchingFiles = r.matchingFiles[start : start+shown]
+		out.Page = &Page{Total: total, Eligible: total, Shown: shown, Offset: opts.Offset}
+		finishPage(out.Page)
+		return &out
+	}
 	out.Patterns = make([]*PatternResult, 0, len(r.Patterns))
 	out.Page = &Page{Offset: opts.Offset}
 	index := 0
@@ -43,12 +55,15 @@ func outputPage(r *Result, opts Options) *Result {
 		p.Truncated = p.Total - p.Shown
 		out.Patterns = append(out.Patterns, &p)
 	}
-	out.Page.Truncated = out.Page.Total - out.Page.Shown
-	if opts.Offset+out.Page.Shown < out.Page.Eligible {
-		next := opts.Offset + out.Page.Shown
-		out.Page.NextOffset = &next
-	}
+	finishPage(out.Page)
 	return &out
+}
+
+func finishPage(page *Page) {
+	page.Truncated = page.Total - page.Shown
+	if next := page.Offset + page.Shown; next < page.Eligible {
+		page.NextOffset = &next
+	}
 }
 
 func writePage(w io.Writer, p *Page) {

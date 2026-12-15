@@ -217,3 +217,7 @@ sf code src/User/Entity/User.php --exported   # public API only
 sf code vendor/acme/lib/src/FluentThing.php --api  # full surface: traits+inheritance
 sf history --tool code --stats
 ```
+
+## Numbered PHP excerpts
+
+A replay of 289 queries (520 requested methods in 135 files of a private PHP project) returned every requested range, including 16 selections with attributes. With footers off the same frozen inputs produced 451,645 bytes of ordinary slices and 522,344 numbered bytes (+15.7%). Reading the entire file per query would return 5,412,466 bytes. Only request numbering when you need coordinates. The extra bytes can be useful if they eliminate another search. See [the combined workflow](refs.md#php-declarations-and-citations).

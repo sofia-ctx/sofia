@@ -3,6 +3,7 @@ package code
 import (
 	"errors"
 	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -17,9 +18,10 @@ func NewCommand() *cobra.Command {
 		api      bool
 		brief    bool
 		force    bool
+		lines    bool
 	)
 	cmd := &cobra.Command{
-		Use:   "code <file|dir|glob...> | <file> <symbol...>",
+		Use:   "code <file|dir|glob...> | <file> <symbol...> | <file.php::symbol...>",
 		Short: "Structural summary of source files, without bodies",
 		Long: `code prints a compact structure of a source file — without function
 bodies — so you needn't cat the whole file just to see its shape/API
@@ -67,6 +69,11 @@ directory or glob.
 
 PHP also accepts '$property' and 'Class::$property::get' (quote the $).
 PHP slices require a clean parse of the original source, without recovery.
+Use --lines for PHP slices with source coordinates. For multiple files,
+use file.php::symbol for each selection (implies --lines). Results are
+grouped by file. Unresolved selections give a nonzero exit status while
+successful slices remain visible. With --json, returns an array of ranges
+or per-selection errors. Do not mix this with summary flags.
 
   sf code internal/server/server.go
   sf code frontend/src/api/types.ts frontend/src/router/index.ts   # several at once
@@ -76,6 +83,8 @@ PHP slices require a clean parse of the original source, without recovery.
   sf code internal/server/server.go Server.Routes   # slice one method
   sf code internal/cc/cc.go Parse ingestEntry        # slice several symbols at once
   sf code src/Sales/Entity/Task.php complete         # slice one PHP method
+  sf code --lines src/Task.php start complete
+  sf code src/Task.php::Task::complete src/User.php::notify
   sf code frontend/Track.ts FleetTrack.draw calcT    # TS method and function
   sf code frontend/Editor.vue save                  # inline Vue script binding
   sf code internal/server/server.go --json`,
@@ -86,17 +95,26 @@ PHP slices require a clean parse of the original source, without recovery.
 	cmd.Flags().BoolVar(&api, "api", false, "PHP: effective public API — own + trait + inherited methods (implies --exported)")
 	cmd.Flags().BoolVar(&brief, "brief", false, "names and signatures only — drop field/member/value detail (for multi-file/directory maps)")
 	cmd.Flags().BoolVar(&force, "force", false, "re-emit the full output even if this exact call was answered moments ago (skip the dedup stub)")
+	cmd.Flags().BoolVarP(&lines, "lines", "n", false, "PHP slices: include original path, range and line numbers")
 	cliflags.AttachFormatFlags(cmd, &format)
 
-	cmd.RunE = func(_ *cobra.Command, args []string) error {
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		opts := Options{Format: format, ExportedOnly: exported, API: api, Brief: brief, Force: force}
+		if lines || strings.Contains(args[0], ".php::") {
+			var err error
+			opts.Inputs, opts.numbered, err = numberedInputs(args)
+			if err != nil {
+				return err
+			}
+			return Run(opts, cmd.OutOrStdout())
+		}
 		files, symbols, err := classifyArgs(args)
 		if err != nil {
 			return err
 		}
 		opts.Inputs = files
 		opts.Symbols = symbols
-		return Run(opts, os.Stdout)
+		return Run(opts, cmd.OutOrStdout())
 	}
 	return cmd
 }
@@ -130,7 +148,7 @@ func classifyArgs(args []string) (files, symbols []string, err error) {
 	case len(args) - 1:
 		return args[:1], nonFiles, nil // args[0] is a file, nothing else is
 	default:
-		return nil, nil, errors.New("mixed files and symbols; try: sf code <file...> (summaries) or sf code <file> <symbol...> (bodies)")
+		return nil, nil, errors.New("mixed files and symbols; try: sf code <file...> (summaries) or sf code <file> <symbol...> (bodies) or sf code a.php::foo b.php::bar")
 	}
 }
 

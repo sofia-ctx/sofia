@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -35,6 +36,7 @@ type Options struct {
 	IgnoreDirs []string // extra, on top of grep.DefaultIgnoreDirs
 	Max        int      // 0 = default 30; <0 = unlimited
 	Format     string
+	Body       bool
 }
 
 // Ref is one occurrence of Symbol — a definition or a use.
@@ -57,6 +59,7 @@ type Result struct {
 	Uses      int      `json:"uses"`
 	Truncated int      `json:"truncated,omitempty"`
 	Skipped   []string `json:"skipped,omitempty"`
+	Body      *Body    `json:"body,omitempty"`
 }
 
 // defaultExts follows the languages supported by sf code.
@@ -99,7 +102,11 @@ func Scan(opts Options) (*Result, error) {
 
 // Run executes the scan and renders the result to w.
 func Run(opts Options, w io.Writer) error {
-	tracker := calllog.Start("refs", []string{"--format=" + opts.Format, opts.Symbol})
+	args := []string{"--format=" + opts.Format, opts.Symbol}
+	if opts.Body {
+		args = append(args, "--body")
+	}
+	tracker := calllog.Start("refs", args)
 	if err := validateSymbol(opts.Symbol); err != nil {
 		tracker.Finish(err)
 		return err
@@ -225,6 +232,11 @@ func enclosingGo(decls []gocode.Decl, line int) string {
 }
 
 func scan(opts Options, root string) (*Result, int64, error) {
+	if opts.Body {
+		if _, err := os.Stat(root); err != nil {
+			return nil, 0, fmt.Errorf("cannot check PHP declarations: %w", err)
+		}
+	}
 	ignoreDirs := make(map[string]bool, len(grep.DefaultIgnoreDirs)+len(opts.IgnoreDirs))
 	for _, d := range grep.DefaultIgnoreDirs {
 		ignoreDirs[d] = true
@@ -265,10 +277,15 @@ func scan(opts Options, root string) (*Result, int64, error) {
 		Regex:     false,
 	}
 	declRe := compileDeclRegexes(opts.Symbol)
+	var declarationPattern *regexp.Regexp
+	if opts.Body {
+		declarationPattern = possiblePHPDeclaration(opts.Symbol)
+	}
 
 	type fileResult struct {
 		refs    []Ref
 		skipped string
+		body    fileBody
 	}
 	results := make(chan fileResult, runtime.NumCPU()*2)
 
@@ -280,8 +297,15 @@ func scan(opts Options, root string) (*Result, int64, error) {
 		go func() {
 			defer wg.Done()
 			for path := range files {
+				ext := strings.ToLower(filepath.Ext(path))
 				hits, lines, err := matcher.ScanFile(path, mopts)
 				if err != nil {
+					if opts.Body && ext == ".php" {
+						rel, _ := filepath.Rel(root, path)
+						rel = filepath.ToSlash(rel)
+						results <- fileResult{skipped: rel, body: fileBody{issue: &BodyIssue{rel, err.Error()}}}
+						continue
+					}
 					if errors.Is(err, matcher.ErrSkip) {
 						rel, _ := filepath.Rel(root, path)
 						results <- fileResult{skipped: filepath.ToSlash(rel)}
@@ -296,7 +320,11 @@ func scan(opts Options, root string) (*Result, int64, error) {
 
 				rel, _ := filepath.Rel(root, path)
 				rel = filepath.ToSlash(rel)
-				ext := strings.ToLower(filepath.Ext(path))
+
+				var body fileBody
+				if opts.Body && ext == ".php" && declarationPattern.MatchString(strings.Join(lines, "\n")) {
+					body = readPHPDeclarations(path, rel, opts.Symbol)
+				}
 
 				var scope func(int) string
 				if ext == ".go" {
@@ -317,7 +345,7 @@ func scan(opts Options, root string) (*Result, int64, error) {
 						Text:      h.Text,
 					})
 				}
-				results <- fileResult{refs: refs}
+				results <- fileResult{refs: refs, body: body}
 			}
 		}()
 	}
@@ -328,7 +356,9 @@ func scan(opts Options, root string) (*Result, int64, error) {
 
 	var all []Ref
 	var skipped []string
+	var bodies bodyMatches
 	for fr := range results {
+		bodies.add(fr.body)
 		if fr.skipped != "" {
 			skipped = append(skipped, fr.skipped)
 			continue
@@ -364,14 +394,21 @@ func scan(opts Options, root string) (*Result, int64, error) {
 	rawTok := plainTokens(all)
 
 	kept, truncated := applyCap(all, resolveMax(opts.Max))
-	return &Result{
+	result := &Result{
 		Symbol:    opts.Symbol,
 		Refs:      kept,
 		Defs:      defs,
 		Uses:      uses,
 		Truncated: truncated,
 		Skipped:   skipped,
-	}, rawTok, nil
+	}
+	if opts.Body {
+		result.Body = bodies.result(root)
+		if result.Body.Declaration != nil {
+			rawTok += bodies.rawTokens
+		}
+	}
+	return result, rawTok, nil
 }
 
 // plainTokens estimates the cost of the bare `grep -rn <symbol>` equivalent

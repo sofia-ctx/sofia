@@ -33,13 +33,15 @@ import (
 	"github.com/sofia-ctx/sofia/internal/common/grep"
 	"github.com/sofia-ctx/sofia/internal/dedup"
 	"github.com/sofia-ctx/sofia/pkg/emit"
+	"github.com/sofia-ctx/sofia/pkg/php"
 	"github.com/sofia-ctx/sofia/pkg/tokens"
 	"github.com/sofia-ctx/sofia/pkg/walker"
 )
 
 type Options struct {
-	Inputs       []string // one or more source files, directories, or glob patterns
-	Format       string   // toon | md | json
+	numbered     map[string][]string // PHP selectors by input path, with source coordinates
+	Inputs       []string            // one or more source files, directories, or glob patterns
+	Format       string              // toon | md | json
 	ExportedOnly bool
 	API          bool     // PHP only: effective public surface (own + traits + inherited)
 	Brief        bool     // names + signatures only — drop field/member/value detail
@@ -102,7 +104,16 @@ const supportedExtLabel = "Go (.go), PHP (.php), Python (.py), TS/JS/Vue (.ts/.t
 // Run dispatches the requested files to their backends and writes the result.
 // Multiple files are summarised in parallel and aggregated in input order.
 func Run(opts Options, w io.Writer) error {
-	args := append([]string{"--format=" + opts.Format}, opts.Inputs...)
+	args := []string{"--format=" + opts.Format}
+	if opts.numbered == nil {
+		args = append(args, opts.Inputs...)
+	} else {
+		for _, path := range opts.Inputs {
+			for _, name := range opts.numbered[path] {
+				args = append(args, path+"::"+name)
+			}
+		}
+	}
 	tracker := calllog.Start("code", append(args, opts.Symbols...))
 	cw := &calllog.Counter{W: w}
 
@@ -111,10 +122,8 @@ func Run(opts Options, w io.Writer) error {
 		return err
 	}
 
-	// Directory/glob expansion is a multi-file-mode concept; slice mode's
-	// single real file is already enforced by validate above, so it skips
-	// this and keeps Inputs untouched.
-	if len(opts.Symbols) == 0 {
+	// Only summaries expand directories or glob patterns.
+	if len(opts.Symbols) == 0 && opts.numbered == nil {
 		expanded, err := expandInputs(opts.Inputs)
 		if err != nil {
 			tracker.Finish(err)
@@ -141,23 +150,24 @@ func Run(opts Options, w io.Writer) error {
 		return nil
 	}
 
-	below := rawBelow()
-
-	if len(opts.Symbols) > 0 {
-		found, rawN, rawTok, err := runSlices(cw, opts.Inputs[0], opts.Symbols)
-		tracker.SetSummary(map[string]any{
-			"inputs":            opts.Inputs,
-			"requested_symbols": opts.Symbols,
-			"format":            opts.Format,
-			"file":              filepath.Base(opts.Inputs[0]),
-			"symbols":           len(opts.Symbols),
-			"found":             found,
-			"raw":               rawN,
-			// tok_raw: the whole-file estimate this slice was measured
-			// against — the quota report's savings baseline (see `sf cc
-			// value --quota`), not persisted until now (gap #1).
-			"tok_raw": rawTok,
-		})
+	if len(opts.Symbols) > 0 || opts.numbered != nil {
+		var found, rawN int
+		var rawTok int64
+		var err error
+		stats := map[string]any{"inputs": opts.Inputs, "format": opts.Format}
+		if opts.numbered != nil {
+			found, rawTok, err = runNumbered(cw, opts)
+			stats["lines"] = true
+		} else {
+			found, rawN, rawTok, err = runSlices(cw, opts.Inputs[0], opts.Symbols)
+			stats["requested_symbols"] = opts.Symbols
+			stats["file"] = filepath.Base(opts.Inputs[0])
+			stats["symbols"] = len(opts.Symbols)
+			stats["raw"] = rawN
+		}
+		stats["found"] = found
+		stats["tok_raw"] = rawTok
+		tracker.SetSummary(stats)
 		if err == nil {
 			emit.FooterFor(cw, opts.Format, cw.Tokens, rawTok)
 			g.CommitFull(cw.Tokens)
@@ -167,6 +177,7 @@ func Run(opts Options, w io.Writer) error {
 		return err
 	}
 
+	below := rawBelow()
 	blocks := renderAll(opts, below)
 	rawN, rawTok := 0, int64(0)
 	var failures []error
@@ -218,7 +229,10 @@ func keyParts(opts Options) []string {
 	for _, s := range opts.Symbols {
 		parts = append(parts, "sym="+s)
 	}
-	for _, p := range opts.Inputs {
+	for fileIndex, p := range opts.Inputs {
+		for i, name := range opts.numbered[p] {
+			parts = append(parts, fmt.Sprintf("lines=%d:%s:%d:%s", fileIndex, p, i, name))
+		}
 		if fi, err := os.Stat(p); err == nil {
 			parts = append(parts, fmt.Sprintf("in=%s@%d:%d", p, fi.Size(), fi.ModTime().UnixNano()))
 		} else {
@@ -301,6 +315,16 @@ func validate(opts Options) error {
 	}
 	if len(opts.Inputs) == 0 {
 		return fmt.Errorf("sf code: need at least one file")
+	}
+	if opts.numbered != nil {
+		if opts.API || opts.Brief || opts.ExportedOnly {
+			return errors.New("sf code: numbered slices cannot be combined with --api, --brief or --exported")
+		}
+		for _, p := range opts.Inputs {
+			if looksExpandable(p) {
+				return fmt.Errorf("sf code: numbered slices need a real PHP file: %s", p)
+			}
+		}
 	}
 	if len(opts.Symbols) > 0 {
 		// classifyArgs (the CLI path) never builds this shape, but Options
@@ -507,8 +531,23 @@ func runSlices(w io.Writer, path string, symbols []string) (found, rawN int, raw
 	var out bytes.Buffer
 	var available []string // names available in the file, refreshed on every miss
 	var missErr error      // the backend's own not-found error, for the all-missed case
-	for _, symbol := range symbols {
-		text, names, sErr := be.slice(raw, symbol)
+	var slices []php.SourceSlice
+	var phpNames []string
+	if multi && strings.HasSuffix(path, ".php") {
+		slices, phpNames, err = php.SliceMany(raw, symbols)
+		if err != nil {
+			return 0, 0, rawTok, err
+		}
+	}
+	for i, symbol := range symbols {
+		var text string
+		var names []string
+		var sErr error
+		if slices != nil {
+			text, names, sErr = slices[i].Text, phpNames, slices[i].Err
+		} else {
+			text, names, sErr = be.slice(raw, symbol)
+		}
 		if sErr != nil {
 			missErr, available = sErr, names
 			if multi {

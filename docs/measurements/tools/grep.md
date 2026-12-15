@@ -102,3 +102,7 @@ another, separate codebase:
 sf grep <pattern> --ext php | <a token counter using internal/tokens.Estimate>
 sf history --tool grep --source agent   # raw_tokens (the grep equivalent) is written to summary
 ```
+
+## Grouped text
+
+On a PHP forum module, one literal recipient identifier returned 128 hits. On the same first 30 hits and with footers disabled, the call log measured 867 estimated output tokens (3,466 bytes) by default and 682 (2,728 bytes) with `--group`. The gain comes from repeated paths and scopes. With one hit per file the extra headings can cost more. The grouped view preserves the same page counters. Neither output covers the 98 hits beyond the per-pattern cap.

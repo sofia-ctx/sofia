@@ -45,13 +45,7 @@ func renderTOON(w io.Writer, r *Result, maxPerPattern int) {
 			fmt.Fprintf(w, "%s# +%d more truncated\n", rowIndent, truncated)
 		}
 	}
-	if len(r.Empty) > 0 {
-		fmt.Fprintf(w, "empty[%d]: %s\n", len(r.Empty), toon.JoinList(r.Empty))
-	}
-	if r.Skipped > 0 {
-		fmt.Fprintf(w, "skipped: %d # binary or over-long lines\n", r.Skipped)
-	}
-	writePage(w, r.Page)
+	writeTextTail(w, r)
 }
 
 func renderMarkdown(w io.Writer, r *Result, maxPerPattern int) {
@@ -83,6 +77,80 @@ func renderMarkdown(w io.Writer, r *Result, maxPerPattern int) {
 	}
 	if r.Skipped > 0 {
 		fmt.Fprintf(w, "\nskipped %d file(s): binary or over-long lines\n", r.Skipped)
+	}
+	writePage(w, r.Page)
+}
+
+func renderFiles(w io.Writer, r *Result) {
+	for _, path := range r.matchingFiles {
+		fmt.Fprintln(w, toon.Scalar(path))
+	}
+	writeTextTail(w, r)
+}
+
+func renderContextual(w io.Writer, r *Result, opts Options) {
+	for _, pr := range r.Patterns {
+		fmt.Fprintf(w, "%s{files=%d,hits=%d}:\n",
+			toon.Scalar(pr.Pattern), pr.Files, len(pr.Hits)+pr.Truncated)
+		lastLine := 0
+		for i, hit := range pr.Hits {
+			indent := toon.Indent + toon.Indent
+			sameGroup := opts.Group && i > 0 && sameScope(pr.Hits[i-1], hit)
+			if !sameGroup {
+				lastLine = 0
+			}
+			if opts.Group {
+				if i == 0 || pr.Hits[i-1].File != hit.File {
+					fmt.Fprintf(w, "%s%s:\n", toon.Indent, toon.Scalar(hit.File))
+				}
+				if hit.Enclosing != "" {
+					if !sameGroup {
+						fmt.Fprintf(w, "%s%s:\n", indent, toon.Scalar(hit.Enclosing))
+					}
+					indent += toon.Indent
+				}
+			} else {
+				fmt.Fprintf(w, "%s%s", toon.Indent, toon.Scalar(hit.File))
+				if hit.Enclosing != "" {
+					fmt.Fprintf(w, " @ %s", toon.Scalar(hit.Enclosing))
+				}
+				fmt.Fprintln(w, ":")
+			}
+			lines := r.contextLines[hit.File]
+			first := max(1, hit.Line-opts.Context, lastLine+1)
+			last := hit.Line
+			if opts.Context > 0 {
+				last += min(opts.Context, len(lines)-hit.Line)
+				if opts.Group && i+1 < len(pr.Hits) && sameScope(hit, pr.Hits[i+1]) {
+					last = min(last, pr.Hits[i+1].Line-1)
+				}
+			}
+			for line := first; line < hit.Line; line++ {
+				fmt.Fprintf(w, "%s%d- %s\n", indent, line, toon.Scalar(trim(lines[line-1], 200)))
+			}
+			fmt.Fprintf(w, "%s%d:%d %s\n", indent, hit.Line, hit.Col, toon.Scalar(trim(hit.Text, 200)))
+			for line := hit.Line + 1; line <= last; line++ {
+				fmt.Fprintf(w, "%s%d- %s\n", indent, line, toon.Scalar(trim(lines[line-1], 200)))
+			}
+			lastLine = max(hit.Line, last)
+		}
+		if pr.Truncated > 0 {
+			fmt.Fprintf(w, "%s# +%d more truncated\n", toon.Indent, pr.Truncated)
+		}
+	}
+	writeTextTail(w, r)
+}
+
+func sameScope(a, b Hit) bool {
+	return a.File == b.File && a.Enclosing == b.Enclosing
+}
+
+func writeTextTail(w io.Writer, r *Result) {
+	if len(r.Empty) > 0 {
+		fmt.Fprintf(w, "empty[%d]: %s\n", len(r.Empty), toon.JoinList(r.Empty))
+	}
+	if r.Skipped > 0 {
+		fmt.Fprintf(w, "skipped: %d # binary or over-long lines\n", r.Skipped)
 	}
 	writePage(w, r.Page)
 }

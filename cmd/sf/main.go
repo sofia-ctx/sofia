@@ -9,7 +9,17 @@ import (
 	"github.com/sofia-ctx/sofia/internal/cli"
 )
 
+// Do not treat every redirected terminal command as an agent session.
+// Preserve explicit preferences and the public SDK's default behavior.
+func agentFooterDefault() {
+	if os.Getenv("SOFIA_FOOTER") == "" && calllog.Source() == "agent" &&
+		(calllog.SessionID() != "" || os.Getenv("SOFIA_SOURCE") == "agent" || os.Getenv("CLAUDECODE") == "1") {
+		_ = os.Setenv("SOFIA_FOOTER", "off")
+	}
+}
+
 func main() {
+	agentFooterDefault()
 	// Graft discovered plugins onto the command tree before dispatch. Reads
 	// the cached metadata index, so this doesn't fork any plugin.
 	cli.AttachPlugins()

@@ -96,9 +96,16 @@ hit, so a bare match comes with the context needed to understand it.
 sf grep --root=/path/to/project --ext=php "DeleteUser"
 sf grep --root=/path/to/project --ext=php --regex '#\[Route\('
 sf grep --case=false --ignore-dir=storage 'TODO'
+sf grep -iw --group --limit 20 -e loadUser -e saveUser
+sf grep --ext php -C 2 -e '->save('
+sf grep -l --ext php 'UserRepository'
 ```
 
-For PHP, both `sf grep` and `sf refs` parse each matching file once. The line
+Use `-i` to ignore case, `-w` for literal whole words and repeated `-e` to pass patterns (including ones beginning with a dash). Explicit patterns precede positional ones. Identical patterns are merged. `--limit` aliases `--max-total`. For plain text, a targeted `rg` may suffice.
+
+The default text format also supports `--group` (share file and scope headings), `-C N` (numbered adjacent lines) and `-l` (sorted unique files with page metadata). Grouped context merges overlapping windows in a scope. Context lines count toward the byte budget, not the hit count. In files-only mode the page counts files, per-pattern caps are ignored and grouping and positive context are unavailable. These display modes cannot be combined with `--json` or `--md`.
+
+For PHP, both `sf grep` and `sf refs` compute enclosing scopes once per matching file. The line
 naming a method and its preceding PHPDoc belong to the containing type.
 Subsequent lines through the closing brace belong to the method. If the
 file cannot be parsed cleanly, matches are still returned without a scope.
@@ -127,14 +134,18 @@ TS, JS and Vue share the text heuristics used by `sf grep`.
 ```bash
 sf refs Handle                 # who defines/calls Handle, across the tree
 sf refs deleteUser --ext php   # PHP only
-sf refs Enclosing --max 0      # widen past the default 30-hit cap
+sf refs deleteUser --body --ext php  # include the unique numbered PHP declaration
+sf refs Enclosing --max -1     # remove the default 30-hit cap
 ```
 
 Matching is literal and word-boundary-forced (not regex — `<symbol>` must be
 a bare identifier). Output is sorted defs-first, then by file, then by line;
 capped at 30 hits by default (`Defs`/`Uses` in the header are always the
-true totals, even when the list is capped) — `--max 0` for every hit, a
-negative `--max` to remove the cap entirely.
+true totals, even when the list is capped) with `--max 0` selecting the default and a negative `--max` removing the cap.
+
+`--body` independently checks for a unique named PHP method or function across the selected files, before the hit cap. The name is case-sensitive and unqualified. Matches inside anonymous classes are excluded. Source ranges are one-based and relative paths start at the search root. Other selected languages still contribute textual references. The PHP parser verifies declarations, not the runtime target of each call.
+
+JSON adds `body.status` and, on `found`, `body.declaration` with file, symbol, original text and inclusive line range. Other statuses are `missing`, `ambiguous`, `too_large` (over 16 KiB of source) and `incomplete` (such as an unparseable candidate, skipped PHP file or candidate file over 4 MiB). The response gives up to five candidates and five issues with totals. For ambiguous results select a file and qualified symbol with `sf code -n` from the search root. The command can still return useful references without a body. Check the status before consuming it.
 
 Measured on this repo's own tree
 ([docs/measurements/tools/refs.md](docs/measurements/tools/refs.md)).
@@ -198,16 +209,13 @@ For structural summaries below **8 KB**, the raw file comes back behind a one-li
 
 Explicit symbol requests always parse and slice, including files below 8 KB: `sf code small.php get getDiscount` returns the requested method bodies and reports missing names. The combined slice still falls back to the raw file when it would be larger than the original. The summary threshold does not affect symbol validation.
 
+For PHP citations, use `sf code -n file.php first second` (`--lines`) or `sf code a.php::A::first b.php::second` (implies numbering). These forms print the path, inclusive range and original line numbers, including attributes. Requests are grouped in first-seen file order and parsed once per file. Use one explicit selector per path in the second form, without mixing in standalone names or summary flags. The output stays numbered even on small files. A failed selection exits nonzero and keeps the successful excerpts. In this mode `--json` produces an array of objects with `file`, `symbol`, and either `text`, `start_line`, `end_line` or `error`. Use `--force` when a repeated call must return the full data.
+
 PHP slices also accept properties and hooks: `sf code Example.php 'Example::$name' 'Example::$name::get'`. Quote the selector to protect `$` from the shell. `$name` and `$name::get` work when unique. A property with several variables returns their shared declaration, and a promoted property returns its constructor parameter. Slices preserve original bytes, comments inside the declaration and line endings. Syntax errors anywhere in the file are rejected, with no normalization, and ambiguous bare names require qualification.
 
 TS/JS slices preserve source text and adjacent JSDoc for top-level functions, simple named bindings, classes/types, class members (`Class.method`) and direct members of named object literals (`API.load`). Bare member names work when unique; an exact top-level name takes precedence. Overload signatures and accessor pairs are returned together. Vue slices search both inline `<script>` and `<script setup>` blocks without including template/style markup; duplicate names across the blocks are ambiguous. The extractor tracks lexical delimiters, comments, strings, regexes and template interpolation; it is not a TypeScript parser/type checker. JSX bodies, external Vue scripts and unsupported script languages return errors. Nested local bindings, destructuring names and arbitrary object/call expressions are not indexed. Node.js is not required to run sf.
 
-Every `code`/`grep`/`refs`/`changed` call ends with a one-line cost footer — e.g.
-`# sf ≈612 tok · raw ≈3120 · saved ≈2508` — so the per-call token economics
-are visible to the agent itself; `SOFIA_FOOTER=off` hides it. `--format json`
-carries no footer: the document is for parsers and stays bare (the same
-numbers are in `calls.jsonl`). Over MCP the footer follows the JSON, because
-there the model is the reader.
+The `sf` CLI omits the cost footer for detected agent sessions (including Codex with a thread ID) and explicit `SOFIA_SOURCE=agent`. Set `SOFIA_FOOTER=on` to show it or `off` to hide it. Ordinary CLI JSON stays machine-readable. The footer and call history estimate command output, often relative to a whole file. For a cost comparison, measure the complete task against a targeted alternative, including follow-up calls, cached input, output and correctness.
 
 **`--api`** (PHP): the effective public surface of a class — its own methods
 plus methods from `use`-d traits (recursively) plus inherited ones from

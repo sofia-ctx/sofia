@@ -86,7 +86,7 @@ func TestClassifyArgsMixedErrorIsSelfCorrecting(t *testing.T) {
 	fileA := writeTmp(t, "a.go", "package x\n")
 	fileB := writeTmp(t, "b.go", "package x\n")
 	_, _, err := classifyArgs([]string{fileA, "Sym", fileB})
-	const want = "mixed files and symbols; try: sf code <file...> (summaries) or sf code <file> <symbol...> (bodies)"
+	const want = "mixed files and symbols; try: sf code <file...> (summaries) or sf code <file> <symbol...> (bodies) or sf code a.php::foo b.php::bar"
 	if err == nil || err.Error() != want {
 		t.Errorf("err = %v, want %q", err, want)
 	}
