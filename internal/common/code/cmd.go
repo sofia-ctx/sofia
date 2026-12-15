@@ -3,7 +3,7 @@ package code
 import (
 	"errors"
 	"os"
-	"strings"
+	"slices"
 
 	"github.com/spf13/cobra"
 
@@ -100,7 +100,9 @@ or per-selection errors. Do not mix this with summary flags.
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		opts := Options{Format: format, ExportedOnly: exported, API: api, Brief: brief, Force: force}
-		if lines || strings.Contains(args[0], ".php::") {
+		// Inspect every argument before classifying a bare path as the
+		// only file. A later file.php::method is never a symbol in it.
+		if lines || slices.ContainsFunc(args, isFileSelector) {
 			var err error
 			opts.Inputs, opts.numbered, err = numberedInputs(args)
 			if err != nil {

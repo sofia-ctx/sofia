@@ -13,18 +13,22 @@ import (
 	"github.com/sofia-ctx/sofia/pkg/tokens"
 )
 
+func isFileSelector(arg string) bool {
+	return strings.Contains(arg, ".php::")
+}
+
 // numberedInputs accepts either --lines a.php f g or a.php::f b.php::B::g.
 // Group by file in first-seen order so each original file is parsed once.
 func numberedInputs(args []string) ([]string, map[string][]string, error) {
-	const usage = "use sf code --lines file.php method... or sf code a.php::method b.php::method"
+	const usage = "use sf code -n file.php first second or qualify every file: sf code a.php::first b.php::second"
 	var files []string
 	groups := make(map[string][]string)
-	if !strings.Contains(args[0], ".php::") {
+	if !isFileSelector(args[0]) {
 		if !strings.HasSuffix(args[0], ".php") || len(args) < 2 {
 			return nil, nil, errors.New(usage)
 		}
 		for _, name := range args[1:] {
-			if name == "" || strings.Contains(name, ".php::") || strings.HasSuffix(name, ".php") {
+			if name == "" || isFileSelector(name) || strings.HasSuffix(name, ".php") {
 				return nil, nil, errors.New(usage)
 			}
 		}

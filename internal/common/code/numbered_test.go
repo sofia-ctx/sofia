@@ -61,3 +61,24 @@ func TestNumberedDedup(t *testing.T) {
 		}
 	}
 }
+
+func TestCodeRejectsMixedFileAndQualifiedSelections(t *testing.T) {
+	a := writeTmp(t, "a.php", "<?php function first() {}")
+	b := writeTmp(t, "b.php", "<?php class B { function second() {} }")
+	for _, args := range [][]string{
+		{a, b + "::second"},
+		{a, "first", b + "::B::second"},
+		{b + "::second", a},
+		{"--lines", a, b + "::second"},
+		{"missing.php", b + "::second"},
+	} {
+		out, err := numberedCLI(t, args...)
+		if out != "" || err == nil || !strings.Contains(err.Error(), "a.php::first b.php::second") {
+			t.Errorf("%v: want a batch syntax hint only, got %q, %v", args, out, err)
+		}
+	}
+	out, err := numberedCLI(t, b, "B::second")
+	if err != nil || !strings.Contains(out, "function second()") {
+		t.Errorf("class-qualified selector: %q, %v", out, err)
+	}
+}
