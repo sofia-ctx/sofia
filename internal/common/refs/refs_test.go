@@ -389,3 +389,27 @@ func TestEnclosingPythonAndJS(t *testing.T) {
 		}
 	}
 }
+
+func TestPHPMethodDeclarationAndCall(t *testing.T) {
+	setLogDir(t)
+	dir := t.TempDir()
+	writeFile(t, dir, "Example.php", `<?php
+class Example {
+    function first() {}
+    function second() {}
+    function caller() {
+        $this->second();
+    }
+}`)
+
+	res, _, err := scan(Options{Symbol: "second"}, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Defs != 1 || res.Uses != 1 || len(res.Refs) != 2 {
+		t.Fatalf("want one definition and one use: %+v", res)
+	}
+	if res.Refs[0].Enclosing != "class Example" || res.Refs[1].Enclosing != "function caller" {
+		t.Errorf("incorrect PHP scopes: %+v", res.Refs)
+	}
+}

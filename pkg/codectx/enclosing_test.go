@@ -110,3 +110,77 @@ func TestEnclosing_JS(t *testing.T) {
 		}
 	}
 }
+
+func TestEnclosingPHPScopeBoundaries(t *testing.T) {
+	lines := []string{
+		"<?php",
+		"final class Example {",
+		"    public function first(): void {",
+		"        if (true) { echo '}'; }",
+		"    }",
+		"    /** function misleading() */",
+		"    #[Marker]",
+		"    public function second(",
+		"        int $value",
+		"    ): void {",
+		"        // }",
+		"        $this->first();",
+		"    }",
+		"    private const NAME = 'second';",
+		"}",
+		"function outside() {",
+		"    return Example::class;",
+		"}",
+		"echo 'done';",
+	}
+	for idx, want := range map[int]string{
+		1: "", 2: "class Example", 3: "function first",
+		5: "class Example", 6: "class Example", 7: "class Example",
+		8: "function second", 11: "function second", 13: "class Example",
+		15: "", 16: "function outside", 18: "",
+	} {
+		if got := Enclosing(lines, idx, ".php"); got != want {
+			t.Errorf("line %d: got %q, want %q", idx+1, got, want)
+		}
+	}
+}
+
+func TestEnclosingPHPInterface(t *testing.T) {
+	lines := []string{"<?php", "interface Store {", "    function read();", "    function write();", "}"}
+	if got := Enclosing(lines, 3, ".php"); got != "interface Store" {
+		t.Errorf("got %q, want interface Store", got)
+	}
+}
+
+func TestForFilePHPInvalidSource(t *testing.T) {
+	lookup := ForFile([]string{"<?php", "function first() {}", "function incomplete("}, ".php")
+	if got := lookup(2); got != "" {
+		t.Errorf("invalid source should have no label, got %q", got)
+	}
+}
+
+func TestForFilePHPNestedScopes(t *testing.T) {
+	lookup := ForFile([]string{
+		"<?php",
+		"trait Factory {",
+		"    public function create() {",
+		"        return new class {",
+		"            public function run() {",
+		"                return true;",
+		"            }",
+		"        };",
+		"    }",
+		"}",
+		"enum State {",
+		"    case Ready;",
+		"}",
+	}, ".php")
+	for idx, want := range map[int]string{
+		2: "trait Factory", 3: "function create", 4: "", 5: "function run",
+		8: "function create", 10: "", 11: "enum State",
+	} {
+		if got := lookup(idx); got != want {
+			t.Errorf("line %d: got %q, want %q", idx+1, got, want)
+		}
+	}
+}

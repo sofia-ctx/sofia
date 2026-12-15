@@ -2,9 +2,8 @@
 // one call: a deterministic, word-boundary-matched scan (built on the same
 // walker + matcher infrastructure as internal/common/grep) that labels every
 // hit with its enclosing function/type — the def/use fan `sf grep <symbol>`
-// plus opening each caller by hand would otherwise take. Go gets an AST-
-// accurate enclosing label (internal/common/code/gocode); PHP/TS/TSX/Vue
-// reuse internal/codectx's regex heuristics, the same ones `sf grep` uses.
+// plus opening each caller by hand would otherwise take. Go uses gocode.
+// Other languages share scope lookup with sf grep through pkg/codectx.
 package refs
 
 import (
@@ -60,9 +59,7 @@ type Result struct {
 	Skipped   []string `json:"skipped,omitempty"`
 }
 
-// defaultExts is the parseable set refs understands — exactly `sf code`'s
-// list (internal/common/code): the languages with either an AST (Go) or a
-// regex enclosing heuristic (PHP/Python/TS/JS/Vue, pkg/codectx).
+// defaultExts follows the languages supported by sf code.
 var defaultExts = code.SupportedExts()
 
 // identRe accepts a bare identifier: a leading letter/underscore/$, then
@@ -301,25 +298,22 @@ func scan(opts Options, root string) (*Result, int64, error) {
 				rel = filepath.ToSlash(rel)
 				ext := strings.ToLower(filepath.Ext(path))
 
-				var decls []gocode.Decl
+				var scope func(int) string
 				if ext == ".go" {
-					decls = gocode.EnclosingDecls([]byte(strings.Join(lines, "\n")))
+					decls := gocode.EnclosingDecls([]byte(strings.Join(lines, "\n")))
+					scope = func(idx int) string { return enclosingGo(decls, idx+1) }
+				} else {
+					scope = codectx.ForFile(lines, ext)
 				}
 
 				refs := make([]Ref, 0, len(hits))
 				for _, h := range hits {
-					var enclosing string
-					if ext == ".go" {
-						enclosing = enclosingGo(decls, h.Line)
-					} else {
-						enclosing = codectx.Enclosing(lines, h.Line-1, ext)
-					}
 					refs = append(refs, Ref{
 						Kind:      kindFor(ext, h.Text, declRe),
 						File:      rel,
 						Line:      h.Line,
 						Col:       h.Col,
-						Enclosing: enclosing,
+						Enclosing: scope(h.Line - 1),
 						Text:      h.Text,
 					})
 				}

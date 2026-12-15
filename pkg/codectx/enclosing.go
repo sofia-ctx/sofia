@@ -1,20 +1,38 @@
-// Package codectx extracts surrounding-scope context from source files
-// without depending on a full AST. Tools (xref, grep, future inspectors)
-// share these regex-based heuristics so the "nearest enclosing
-// function/class/block" label stays consistent across the toolkit.
+// Package codectx extracts surrounding-scope labels for source lines.
 package codectx
 
-import "regexp"
+import (
+	"regexp"
 
-var (
-	phpEnclosingRe = regexp.MustCompile(`(?:public|private|protected|static|final|abstract|readonly|\s)*\s*(function|class|enum|trait|interface)\s+([A-Za-z_][A-Za-z0-9_]*)`)
-	tsEnclosingRe  = regexp.MustCompile(`(?:export\s+)?(?:default\s+)?(?:async\s+)?(function|class|const|enum|interface|type)\s+([A-Za-z_$][A-Za-z0-9_$]*)`)
-	pyEnclosingRe  = regexp.MustCompile(`^(\s*)(?:async\s+)?(def|class)\s+([A-Za-z_][A-Za-z0-9_]*)`)
-	twigBlockRe    = regexp.MustCompile(`\{%\s*(block|macro)\s+([A-Za-z_][A-Za-z0-9_]*)`)
-	iniSectionRe   = regexp.MustCompile(`^\s*\[([^\]]+)\]`)
+	"github.com/sofia-ctx/sofia/pkg/php"
 )
 
-// Enclosing returns the nearest enclosing scope label preceding lines[idx].
+var (
+	tsEnclosingRe = regexp.MustCompile(`(?:export\s+)?(?:default\s+)?(?:async\s+)?(function|class|const|enum|interface|type)\s+([A-Za-z_$][A-Za-z0-9_$]*)`)
+	pyEnclosingRe = regexp.MustCompile(`^(\s*)(?:async\s+)?(def|class)\s+([A-Za-z_][A-Za-z0-9_]*)`)
+	twigBlockRe   = regexp.MustCompile(`\{%\s*(block|macro)\s+([A-Za-z_][A-Za-z0-9_]*)`)
+	iniSectionRe  = regexp.MustCompile(`^\s*\[([^\]]+)\]`)
+)
+
+// ForFile prepares a zero-based scope lookup shared by all hits in a file.
+// PHP declarations use their parent scope on the line naming the declaration.
+func ForFile(lines []string, ext string) func(int) string {
+	if ext == ".php" {
+		labels := php.EnclosingLines(lines)
+		return func(idx int) string {
+			if idx < 0 || idx >= len(labels) {
+				return ""
+			}
+			return labels[idx]
+		}
+	}
+	return func(idx int) string {
+		return enclosingText(lines, idx, ext)
+	}
+}
+
+// Enclosing returns the enclosing scope label for lines[idx].
+// Use ForFile when looking up multiple lines in one file.
 // `ext` is the lower-case file extension (".php", ".ts", ".py", ".twig",
 // ".ini", ...). Returns "" when nothing recognisable is found or the
 // extension isn't supported.
@@ -28,16 +46,16 @@ var (
 // "class UserService", "block content", or "[section_a]" — designed to fit
 // next to a file:line citation without inflating LLM token cost.
 func Enclosing(lines []string, idx int, ext string) string {
+	return ForFile(lines, ext)(idx)
+}
+
+func enclosingText(lines []string, idx int, ext string) string {
 	if ext == ".py" {
 		return enclosingPy(lines, idx)
 	}
 	for j := idx - 1; j >= 0; j-- {
 		l := lines[j]
 		switch ext {
-		case ".php":
-			if m := phpEnclosingRe.FindStringSubmatch(l); m != nil {
-				return m[1] + " " + m[2]
-			}
 		case ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".vue":
 			if m := tsEnclosingRe.FindStringSubmatch(l); m != nil {
 				return m[1] + " " + m[2]

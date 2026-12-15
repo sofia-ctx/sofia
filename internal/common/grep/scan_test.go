@@ -299,3 +299,26 @@ func TestScanDeterministic(t *testing.T) {
 		t.Errorf("two identical runs differ:\n--- first\n%s\n--- second\n%s", a, b)
 	}
 }
+
+func TestPHPMethodDocAndBody(t *testing.T) {
+	root := t.TempDir()
+	src := `<?php
+class Example {
+    function first() {}
+    /** Marker */
+    function second() {
+        echo 'Marker';
+    }
+}`
+	if err := os.WriteFile(filepath.Join(root, "Example.php"), []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Scan(Options{Root: root, Patterns: []string{"Marker"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hits := res.Patterns[0].Hits
+	if len(hits) != 2 || hits[0].Enclosing != "class Example" || hits[1].Enclosing != "function second" {
+		t.Errorf("incorrect PHP scopes: %+v", hits)
+	}
+}

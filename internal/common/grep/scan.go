@@ -211,9 +211,9 @@ func scan(opts Options, root string) (*Result, error) {
 	})
 
 	type fileResult struct {
-		path  string
-		hits  []matcher.Hit
-		lines []string
+		path      string
+		hits      []matcher.Hit
+		enclosing func(int) string
 	}
 	results := make(chan fileResult, runtime.NumCPU()*2)
 	mopts := matcher.Options{
@@ -247,7 +247,8 @@ func scan(opts Options, root string) (*Result, error) {
 				if len(hits) == 0 {
 					continue
 				}
-				results <- fileResult{path: path, hits: hits, lines: lines}
+				ext := strings.ToLower(filepath.Ext(path))
+				results <- fileResult{path: path, hits: hits, enclosing: codectx.ForFile(lines, ext)}
 			}
 		}()
 	}
@@ -268,7 +269,6 @@ func scan(opts Options, root string) (*Result, error) {
 	for fr := range results {
 		rel, _ := filepath.Rel(root, fr.path)
 		rel = filepath.ToSlash(rel)
-		ext := strings.ToLower(filepath.Ext(fr.path))
 		for _, h := range fr.hits {
 			pr := byPattern[h.Pattern]
 			if pr == nil {
@@ -278,7 +278,7 @@ func scan(opts Options, root string) (*Result, error) {
 				File:      rel,
 				Line:      h.Line,
 				Col:       h.Col,
-				Enclosing: codectx.Enclosing(fr.lines, h.Line-1, ext),
+				Enclosing: fr.enclosing(h.Line - 1),
 				Text:      h.Text,
 			})
 			fileSetByPattern[h.Pattern][rel] = true

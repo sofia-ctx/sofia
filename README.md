@@ -98,6 +98,11 @@ sf grep --root=/path/to/project --ext=php --regex '#\[Route\('
 sf grep --case=false --ignore-dir=storage 'TODO'
 ```
 
+For PHP, both `sf grep` and `sf refs` parse each matching file once. The line
+naming a method and its preceding PHPDoc belong to the containing type.
+Subsequent lines through the closing brace belong to the method. If the
+file cannot be parsed cleanly, matches are still returned without a scope.
+
 By default the pattern is matched as a substring (like `grep`), so the stem
 `techno` matches `technology`; `--word` restricts to whole-word matches.
 Flags: `--regex` (Go regexp), `--ext php,ts,vue`, `--ignore-dir extra,paths`,
@@ -116,8 +121,8 @@ and from where" in one call — `grep -rn <symbol>` plus opening every caller
 by hand to see what function it's in, folded into a single deterministic
 scan (Go/PHP/Python/TS/JS/Vue by default). Every hit is labeled `def` or `use`
 (textually — a name declared in several places shows several defs) and
-carries its enclosing function/type: AST-derived for Go, the same regex
-heuristics `sf grep` uses for PHP/Python/TS/JS/Vue.
+carries its enclosing function/type. Go and PHP use AST ranges. Python,
+TS, JS and Vue share the text heuristics used by `sf grep`.
 
 ```bash
 sf refs Handle                 # who defines/calls Handle, across the tree
