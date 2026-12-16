@@ -212,6 +212,8 @@ isn't found doesn't fail the others, it's just noted as missing. Invariant:
 shorter, the full file is returned (== `cat`), never an error, so `sf code`
 preserves readable content on parser failures. A missing or unreadable file is an error: other files in a batch remain visible, but the command exits nonzero and the failure is recorded in history.
 
+An explicit Twig path such as `sf code templates/panel.html.twig` returns the complete template with a raw header or the usual JSON raw envelope. The command never evaluates the template. Twig has no structural backend, so the summary threshold does not apply. Symbol selectors, `-n`, `--api`, `--brief` and `--exported` are unavailable for Twig. Directory walks, globs and symbol discovery keep their existing language lists. For a narrow search in large templates, use `sf grep --ext twig --group -C 3 'KEY'`.
+
 For structural summaries below **8 KB**, the raw file comes back behind a one-line `# raw: …` header (per file inside a batch). The project's own A/B measured structural round-trips losing to a plain read on small files. `SOFIA_CODE_RAW_BELOW=<bytes>` moves this summary threshold; `0` disables the passthrough.
 
 For file summaries, `sf code --json` emits one compact JSON object per file, each on its own line. If a summary cannot be built, the object contains `raw: true`, a note and the original source in `content`.

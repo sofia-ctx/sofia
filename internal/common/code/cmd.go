@@ -56,6 +56,9 @@ whole-package map in one call. --brief drops field/member/value detail
 names and signatures, for when the map covers many files. Expansion caps at
 250 files — narrow the path if you hit that.
 
+An explicit .twig path returns the complete template source. No Twig symbol
+slicing or summary flags. Directory and glob searches skip templates.
+
 Or pass one file and one or more symbol names to slice their full source
 (signature + body) instead of the whole file — Go, PHP, Python, TS/JS/Vue; match a
 func/type/const/var by name, or a method by name or Recv.Method /

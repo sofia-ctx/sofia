@@ -131,7 +131,7 @@ func Run(opts Options, w io.Writer) error {
 		}
 		opts.Inputs = expanded
 	}
-	if err := checkExts(opts.Inputs); err != nil {
+	if err := checkExts(opts); err != nil {
 		tracker.Finish(err)
 		return err
 	}
@@ -271,6 +271,10 @@ func rawBelow() int64 {
 // be indistinguishable from a broken summary).
 func passthroughBlock(path string, raw []byte, format string, below int64) []byte {
 	note := fmt.Sprintf("%s < %s — full file is cheaper than structure", sizeK(int64(len(raw))), sizeK(below))
+	return rawBlock(path, raw, format, note)
+}
+
+func rawBlock(path string, raw []byte, format, note string) []byte {
 	if format == "json" {
 		return rawFileJSON(path, note, raw)
 	}
@@ -346,8 +350,17 @@ func validate(opts Options) error {
 // it sees only what will actually be summarised. Expansion itself only ever
 // emits supported-ext files, so a rejection here can only come from a
 // literal file argument the caller named directly.
-func checkExts(inputs []string) error {
+func checkExts(opts Options) error {
+	inputs := opts.Inputs
 	for _, p := range inputs {
+		// Only literal inputs can reach here with a .twig extension. Globs
+		// and directory walks still use the structural backend list.
+		if strings.HasSuffix(p, ".twig") {
+			if opts.numbered != nil || len(opts.Symbols) > 0 || opts.API || opts.Brief || opts.ExportedOnly {
+				return errors.New("sf code reads Twig source only. Use sf code file.twig without symbols or summary flags")
+			}
+			continue
+		}
 		if !SupportedExt(p) {
 			// A missing file followed by a method looks like two file paths.
 			// Keep valid batches on the usual partial-result path.
@@ -683,6 +696,9 @@ func renderOne(path, format string, exported, api, brief bool, below int64) rend
 		return rendered{out: out, err: readErr}
 	}
 	rt := tokens.Estimate(string(raw))
+	if strings.HasSuffix(path, ".twig") {
+		return rendered{out: rawBlock(path, raw, format, "Twig source"), raw: true, rawTok: rt}
+	}
 	if raw != nil && !api && below > 0 && int64(len(raw)) < below {
 		return rendered{out: passthroughBlock(path, raw, format, below), raw: true, rawTok: rt}
 	}
