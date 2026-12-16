@@ -82,3 +82,31 @@ func TestCodeRejectsMixedFileAndQualifiedSelections(t *testing.T) {
 		t.Errorf("class-qualified selector: %q, %v", out, err)
 	}
 }
+
+func TestCodeScriptSelectorHint(t *testing.T) {
+	for _, ext := range scriptExts {
+		p := writeTmp(t, "panel"+ext, "")
+		for _, args := range [][]string{{"-n", p, "open", "close"}, {p + "::open", p + "::close"}} {
+			out, err := numberedCLI(t, args...)
+			if err == nil || out != "" || !strings.Contains(err.Error(), "sf code "+p+" open close") {
+				t.Errorf("%v: %q, %v", args, out, err)
+			}
+		}
+	}
+}
+func TestCodeMissingSliceFile(t *testing.T) {
+	_, err := numberedCLI(t, "absent.php", "read")
+	if err == nil || !strings.Contains(err.Error(), "absent.php") || strings.Contains(err.Error(), "supports Go") {
+		t.Fatal(err)
+	}
+}
+func TestCodeSliceJSONOperators(t *testing.T) {
+	t.Setenv("SOFIA_FOOTER", "off")
+	p := writeTmp(t, "b.php", "<?php function check($obj) { return $obj->age <= 3 && $obj->count > 0; }")
+	for _, args := range [][]string{{"--json", p, "check"}, {"--json", "-n", p, "check"}, {"--json", p + "::check"}} {
+		out, err := numberedCLI(t, append(args, "--force")...)
+		if err != nil || !json.Valid([]byte(out)) || !strings.Contains(out, "$obj->age <= 3 && $obj->count > 0") {
+			t.Fatalf("%v: %q, %v", args, out, err)
+		}
+	}
+}

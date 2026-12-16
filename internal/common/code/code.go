@@ -289,11 +289,15 @@ type rawFile struct {
 	Content string `json:"content"`
 }
 
+func writeCodeJSON(w io.Writer, value any) error {
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	return enc.Encode(value)
+}
+
 func rawFileJSON(path, note string, raw []byte) []byte {
 	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	_ = enc.Encode(rawFile{File: path, Raw: true, Note: note, Content: string(raw)})
+	_ = writeCodeJSON(&b, rawFile{File: path, Raw: true, Note: note, Content: string(raw)})
 	return b.Bytes()
 }
 
@@ -345,6 +349,13 @@ func validate(opts Options) error {
 func checkExts(inputs []string) error {
 	for _, p := range inputs {
 		if !SupportedExt(p) {
+			// A missing file followed by a method looks like two file paths.
+			// Keep valid batches on the usual partial-result path.
+			if len(inputs) > 1 && SupportedExt(inputs[0]) {
+				if _, err := os.Stat(inputs[0]); err != nil {
+					return err
+				}
+			}
 			return fmt.Errorf("sf code supports %s; got %s", supportedExtLabel, p)
 		}
 	}
@@ -590,7 +601,7 @@ func runSlices(w io.Writer, opts Options) (found, rawN int, rawTok int64, err er
 
 	// Raw fallback would break the JSON contract and discard missing names.
 	if opts.Format == "json" {
-		return found, 0, rawTok, json.NewEncoder(w).Encode(results)
+		return found, 0, rawTok, writeCodeJSON(w, results)
 	}
 	_, _ = emit.SmallerOf(w, out.Bytes(), raw)
 	return found, 0, rawTok, nil

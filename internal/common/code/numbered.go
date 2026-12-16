@@ -1,7 +1,6 @@
 package code
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -92,7 +91,7 @@ func runNumbered(w io.Writer, opts Options) (int, int64, error) {
 		}
 	}
 	if opts.Format == "json" {
-		if err := json.NewEncoder(w).Encode(results); err != nil {
+		if err := writeCodeJSON(w, results); err != nil {
 			return found, rawTok, err
 		}
 	} else {

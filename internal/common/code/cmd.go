@@ -3,7 +3,9 @@ package code
 import (
 	"errors"
 	"os"
+	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -101,6 +103,9 @@ or per-selection errors. Do not mix this with summary flags.
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		opts := Options{Format: format, ExportedOnly: exported, API: api, Brief: brief, Force: force}
+		if err := scriptSelectorHint(args, lines); err != nil {
+			return err
+		}
 		// Inspect every argument before classifying a bare path as the
 		// only file. A later file.php::method is never a symbol in it.
 		if lines || slices.ContainsFunc(args, isFileSelector) {
@@ -158,4 +163,35 @@ func classifyArgs(args []string) (files, symbols []string, err error) {
 func fileExists(p string) bool {
 	st, err := os.Stat(p)
 	return err == nil && !st.IsDir()
+}
+
+var simpleArg = regexp.MustCompile(`^[[:alnum:]_./][[:alnum:]_./-]*$`)
+
+// Only suggest a runnable replacement when all selectors refer to one file.
+func scriptSelectorHint(args []string, lines bool) error {
+	path, first, qualified := strings.Cut(args[0], "::")
+	if (!lines && !qualified) || !hasSuffixAny(path, scriptExts...) || (qualified && fileExists(args[0])) {
+		return nil
+	}
+	hint := "line numbers (-n) and file::symbol require PHP. For TS/JS/Vue use one file per call: sf code "
+	symbols := args[1:]
+	if qualified {
+		symbols = []string{first}
+		for _, arg := range args[1:] {
+			other, name, ok := strings.Cut(arg, "::")
+			if !ok || other != path {
+				return errors.New(hint + "file.ts first second")
+			}
+			symbols = append(symbols, name)
+		}
+	}
+	if !simpleArg.MatchString(path) || len(symbols) == 0 || len(symbols) > 8 {
+		return errors.New(hint + "file.ts first second")
+	}
+	for _, name := range symbols {
+		if !simpleArg.MatchString(name) || SupportedExt(name) {
+			return errors.New(hint + "file.ts first second")
+		}
+	}
+	return errors.New(hint + path + " " + strings.Join(symbols, " "))
 }
