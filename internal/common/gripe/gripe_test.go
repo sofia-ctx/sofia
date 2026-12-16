@@ -103,7 +103,7 @@ func TestRenderFormats(t *testing.T) {
 		{"", "gripes[1]"},
 		{"toon", "gripes[1]"},
 		{"md", "# Gripes about sf"},
-		{"json", `"note": "boom"`},
+		{"json", `"note":"boom"`},
 	}
 	for _, tt := range tests {
 		var buf bytes.Buffer

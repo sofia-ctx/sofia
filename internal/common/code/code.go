@@ -159,7 +159,7 @@ func Run(opts Options, w io.Writer) error {
 			found, rawTok, err = runNumbered(cw, opts)
 			stats["lines"] = true
 		} else {
-			found, rawN, rawTok, err = runSlices(cw, opts.Inputs[0], opts.Symbols)
+			found, rawN, rawTok, err = runSlices(cw, opts)
 			stats["requested_symbols"] = opts.Symbols
 			stats["file"] = filepath.Base(opts.Inputs[0])
 			stats["symbols"] = len(opts.Symbols)
@@ -182,7 +182,7 @@ func Run(opts Options, w io.Writer) error {
 	rawN, rawTok := 0, int64(0)
 	var failures []error
 	for i, b := range blocks {
-		if i > 0 {
+		if i > 0 && opts.Format != "json" {
 			_, _ = cw.Write([]byte("\n"))
 		}
 		_, _ = cw.Write(b.out)
@@ -292,7 +292,6 @@ type rawFile struct {
 func rawFileJSON(path, note string, raw []byte) []byte {
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
-	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false)
 	_ = enc.Encode(rawFile{File: path, Raw: true, Note: note, Content: string(raw)})
 	return b.Bytes()
@@ -516,7 +515,8 @@ func walkSupported(dir string) ([]string, error) {
 // floor, so missing names are validated and unrelated bodies are omitted.
 // rawN is zero: the summary floor does not apply to slices. rawTok is the
 // estimated token cost of the raw file, for the footer and call-log tok_raw.
-func runSlices(w io.Writer, path string, symbols []string) (found, rawN int, rawTok int64, err error) {
+func runSlices(w io.Writer, opts Options) (found, rawN int, rawTok int64, err error) {
+	path, symbols := opts.Inputs[0], opts.Symbols
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return 0, 0, 0, fmt.Errorf("cannot read %s", path)
@@ -533,6 +533,14 @@ func runSlices(w io.Writer, path string, symbols []string) (found, rawN int, raw
 	var missErr error      // the backend's own not-found error, for the all-missed case
 	var slices []php.SourceSlice
 	var phpNames []string
+	type selection struct {
+		File      string   `json:"file"`
+		Symbol    string   `json:"symbol"`
+		Text      string   `json:"text,omitempty"`
+		Error     string   `json:"error,omitempty"`
+		Available []string `json:"available,omitempty"`
+	}
+	var results []selection
 	if multi && strings.HasSuffix(path, ".php") {
 		slices, phpNames, err = php.SliceMany(raw, symbols)
 		if err != nil {
@@ -550,13 +558,19 @@ func runSlices(w io.Writer, path string, symbols []string) (found, rawN int, raw
 		}
 		if sErr != nil {
 			missErr, available = sErr, names
-			if multi {
+			if opts.Format == "json" {
+				results = append(results, selection{File: path, Symbol: symbol, Error: sErr.Error(), Available: names})
+			} else if multi {
 				writeSep(&out)
 				out.WriteString(notFoundComment(symbol, names))
 			}
 			continue
 		}
 		found++
+		if opts.Format == "json" {
+			results = append(results, selection{File: path, Symbol: symbol, Text: text})
+			continue
+		}
 		writeSep(&out)
 		if multi {
 			out.WriteString(symbolHeader(symbol))
@@ -574,6 +588,10 @@ func runSlices(w io.Writer, path string, symbols []string) (found, rawN int, raw
 		return 0, 0, rawTok, missErr
 	}
 
+	// Raw fallback would break the JSON contract and discard missing names.
+	if opts.Format == "json" {
+		return found, 0, rawTok, json.NewEncoder(w).Encode(results)
+	}
 	_, _ = emit.SmallerOf(w, out.Bytes(), raw)
 	return found, 0, rawTok, nil
 }
@@ -609,7 +627,7 @@ func notFoundComment(symbol string, available []string) string {
 type rendered struct {
 	out    []byte
 	err    error
-	raw    bool  // below-threshold passthrough (not the compact-or-raw fallback)
+	raw    bool  // raw passthrough, including a failed summary in JSON mode
 	rawTok int64 // estimated token cost of the raw file, for the cost footer
 }
 
@@ -661,6 +679,9 @@ func renderOne(path, format string, exported, api, brief bool, below int64) rend
 
 	var compact bytes.Buffer
 	if _, err := be.summarize(&compact, path, format, exported, api, brief); err != nil {
+		if format == "json" {
+			return rendered{out: rawFileJSON(path, "summary unavailable", raw), raw: true, rawTok: rt}
+		}
 		if raw != nil { // graceful fallback to the raw file
 			return rendered{out: raw, rawTok: rt}
 		}

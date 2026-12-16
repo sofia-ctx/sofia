@@ -96,7 +96,6 @@ func renderBody(w io.Writer, body *Body, markdown bool) {
 
 func renderJSON(w io.Writer, r *Result) error {
 	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false)
 	return enc.Encode(r)
 }

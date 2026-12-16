@@ -185,7 +185,6 @@ func runQuota(days int, format string, w io.Writer) error {
 		renderQuotaMarkdown(cw, q)
 	case "json":
 		enc := json.NewEncoder(cw)
-		enc.SetIndent("", "  ")
 		enc.SetEscapeHTML(false)
 		renderErr = enc.Encode(q)
 	default:

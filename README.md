@@ -103,6 +103,8 @@ sf grep -l --ext php 'UserRepository'
 
 Use `-i` to ignore case, `-w` for literal whole words and repeated `-e` to pass patterns (including ones beginning with a dash). Explicit patterns precede positional ones. Identical patterns are merged. `--limit` aliases `--max-total`. For plain text, a targeted `rg` may suffice.
 
+TOON, Markdown and grouped/context hit lines show up to 200 UTF-8 bytes of source around each match. An ellipsis marks each omitted side. Matches longer than 200 bytes show their beginning. The column remains a zero-based byte offset in the original line. JSON keeps the complete line for every returned hit.
+
 The default text format also supports `--group` (share file and scope headings), `-C N` (numbered adjacent lines) and `-l` (sorted unique files with page metadata). Grouped context merges overlapping windows in a scope. Context lines count toward the byte budget, not the hit count. In files-only mode the page counts files, per-pattern caps are ignored and grouping and positive context are unavailable. These display modes cannot be combined with `--json` or `--md`.
 
 For PHP, both `sf grep` and `sf refs` compute enclosing scopes once per matching file. The line
@@ -112,6 +114,9 @@ file cannot be parsed cleanly, matches are still returned without a scope.
 
 By default the pattern is matched as a substring (like `grep`), so the stem
 `techno` matches `technology`; `--word` restricts to whole-word matches.
+
+On the first page of an empty literal search, the text CLI points out `--regex` and separate `-e` patterns on stderr for simple alternatives like `foo|bar`.
+
 Flags: `--regex` (Go regexp), `--ext php,ts,vue`, `--ignore-dir extra,paths`,
 `--root`, `--case`, `--word` (literal mode only), `--max-per-pattern N`, the
 common `--md`/`--json` aliases. Default ignores: `vendor`, `node_modules`,
@@ -207,7 +212,9 @@ preserves readable content on parser failures. A missing or unreadable file is a
 
 For structural summaries below **8 KB**, the raw file comes back behind a one-line `# raw: …` header (per file inside a batch). The project's own A/B measured structural round-trips losing to a plain read on small files. `SOFIA_CODE_RAW_BELOW=<bytes>` moves this summary threshold; `0` disables the passthrough.
 
-Explicit symbol requests always parse and slice, including files below 8 KB: `sf code small.php get getDiscount` returns the requested method bodies and reports missing names. The combined slice still falls back to the raw file when it would be larger than the original. The summary threshold does not affect symbol validation.
+For file summaries, `sf code --json` emits one compact JSON object per file, each on its own line. If a summary cannot be built, the object contains `raw: true`, a note and the original source in `content`.
+
+Explicit symbol requests always parse and slice, including files below 8 KB: `sf code small.php get getDiscount` returns the requested method bodies and reports missing names. Text output falls back to the raw file when the combined slice would be larger than the original. For ordinary symbol selections, `--json` returns an ordered array with `file`, `symbol` and either `text` or `error` with optional `available` names. It never substitutes raw source for JSON. If every selection fails, the command still exits nonzero with a diagnostic. The summary threshold does not affect symbol validation.
 
 For PHP citations, use `sf code -n file.php first second` (`--lines`) or `sf code a.php::A::first b.php::second` (implies numbering). These forms print the path, inclusive range and original line numbers, including attributes. Requests are grouped in first-seen file order and parsed once per file. Use one explicit selector per path in the second form, without mixing in standalone names or summary flags. The output stays numbered even on small files. A failed selection exits nonzero and keeps the successful excerpts. In this mode `--json` produces an array of objects with `file`, `symbol`, and either `text`, `start_line`, `end_line` or `error`. Use `--force` when a repeated call must return the full data.
 
@@ -576,6 +583,10 @@ A session selector resolves everywhere the same way as an xref lookup:
 ### Output format
 
 Structural readers and search tools normally default to **TOON** for agent-facing tables. This is not a universal format: code slices and small-file fallbacks return source, diagnostics use text, and plugins define their own contracts (for example JSON database rows or Extended JSON documents). Use JSON when another program must parse the result. A short plain-text lookup can be cheaper than a table; TOON is not automatically the smallest encoding.
+
+Built-in commands emit compact JSON with no indentation when JSON is selected. Whitespace inside string values is preserved. Commands with a byte budget such as `sf grep` measure the compact output before selecting the page, so more complete records may fit. Follow `page.next_offset` for the next page. For an indented view, pipe JSON to `jq .`. Third-party plugins control their own formatting.
+
+Set `SOFIA_FORMAT=json` for JSON by default on commands using the shared format flags. Valid values are `toon`, `md` and `json`. Leave the variable unset or empty for the command's built-in default. An explicit `--format`, `--json` or `--md` takes precedence. Incompatible explicit flags still fail. For example, `SOFIA_FORMAT=json sf grep --group TODO` keeps the requested text layout, as do `-l` and positive `-C`. Use an explicit `--json` without these display options when a script requires JSON. Fixed-format commands and plugins with their own format handling can behave differently. Plugins using the Go SDK need to be rebuilt with the updated helper.
 
 Tools supporting the common format flags accept these aliases:
 

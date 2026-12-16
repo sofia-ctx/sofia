@@ -38,7 +38,7 @@ format=toon root=/path/to/your/project
 
 Those two env vars (`SOFIA_FORMAT`, `SOFIA_PROJECT_ROOT`) are the first two
 of five the host always sets; see the package doc's "Invocation contract" for
-the rest.
+the rest. The host forwards the caller's format preference and supplies `toon` when it is empty. The plugin decides how to render its output. Go plugins built with the updated `cliflags.AttachFormatFlags` honor this preference after any explicit command flags. Rebuild installed plugins to pick up SDK changes.
 
 ## Edit the stub
 

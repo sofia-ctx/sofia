@@ -181,7 +181,6 @@ func renderCheck(w io.Writer, format string, results []CheckResult, failed int) 
 		return nil
 	case "json":
 		enc := json.NewEncoder(w)
-		enc.SetIndent("", "  ")
 		enc.SetEscapeHTML(false)
 		return enc.Encode(results)
 	default:

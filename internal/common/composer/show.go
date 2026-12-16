@@ -205,7 +205,6 @@ func renderDetail(w io.Writer, format string, d Detail) error {
 		return renderDetailMarkdown(w, d)
 	case "json":
 		enc := json.NewEncoder(w)
-		enc.SetIndent("", "  ")
 		enc.SetEscapeHTML(false)
 		return enc.Encode(d)
 	default:

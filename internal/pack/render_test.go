@@ -37,7 +37,7 @@ func TestRenderList(t *testing.T) {
 	if err := RenderList(&jsonBuf, "json", infos); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(jsonBuf.String(), `"plugins": 2`) {
+	if !strings.Contains(jsonBuf.String(), `"plugins":2`) {
 		t.Errorf("json output missing plugin count:\n%s", jsonBuf.String())
 	}
 }

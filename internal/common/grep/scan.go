@@ -48,6 +48,7 @@ type Hit struct {
 	Col       int    `json:"col"`
 	Enclosing string `json:"enclosing,omitempty"`
 	Text      string `json:"text"`
+	endCol    int
 }
 
 type PatternResult struct {
@@ -99,25 +100,30 @@ func Scan(opts Options) (*Result, error) {
 
 // Run executes the scan and renders the result to w.
 func Run(opts Options, w io.Writer) error {
+	_, err := run(opts, w)
+	return err
+}
+
+func run(opts Options, w io.Writer) (*Page, error) {
 	tracker := calllog.Start("grep", append([]string{"--format=" + opts.Format}, opts.Patterns...))
 	if opts.MaxBytes < 0 || (opts.MaxBytes > 0 && opts.MaxBytes < minMaxBytes) {
 		err := fmt.Errorf("max-bytes must be 0 (unlimited) or at least %d", minMaxBytes)
 		tracker.Finish(err)
-		return err
+		return nil, err
 	}
 	if opts.MaxTotal < 0 || opts.Offset < 0 || opts.MaxPerPattern < 0 {
 		err := fmt.Errorf("search limits and offset must be nonnegative (0 limit = unlimited)")
 		tracker.Finish(err)
-		return err
+		return nil, err
 	}
 	if err := validateOutputOptions(opts); err != nil {
 		tracker.Finish(err)
-		return err
+		return nil, err
 	}
 	if len(opts.Patterns) == 0 {
 		err := fmt.Errorf("no patterns to search")
 		tracker.Finish(err)
-		return err
+		return nil, err
 	}
 	if opts.Root == "" {
 		opts.Root = "."
@@ -125,14 +131,14 @@ func Run(opts Options, w io.Writer) error {
 	absRoot, err := filepath.Abs(opts.Root)
 	if err != nil {
 		tracker.Finish(err)
-		return err
+		return nil, err
 	}
 
 	result, err := scan(opts, absRoot)
 	if err != nil {
 		tracker.SetSummary(map[string]any{"patterns": opts.Patterns})
 		tracker.Finish(err)
-		return err
+		return nil, err
 	}
 	stats := summary(opts, result)
 	output, result, renderErr := boundedOutput(result, opts)
@@ -155,7 +161,7 @@ func Run(opts Options, w io.Writer) error {
 	}
 	tracker.RecordOutput(cw)
 	tracker.Finish(renderErr)
-	return renderErr
+	return result.Page, renderErr
 }
 
 func validateOutputOptions(opts Options) error {
@@ -339,6 +345,7 @@ func scan(opts Options, root string) (*Result, error) {
 				File:      rel,
 				Line:      h.Line,
 				Col:       h.Col,
+				endCol:    h.EndCol,
 				Enclosing: fr.enclosing(h.Line - 1),
 				Text:      h.Text,
 			})

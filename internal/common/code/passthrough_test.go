@@ -183,3 +183,28 @@ func TestPassthroughJSON(t *testing.T) {
 		t.Errorf("note should carry the header text, got %q", v.Note)
 	}
 }
+
+func TestJSONSummaryFallbackKeepsOneDocumentPerFile(t *testing.T) {
+	structuralOnly(t)
+	const broken = "package bad\nfunc (\n"
+	bad := writeTmp(t, "invalid.go", broken)
+	good := writeTmp(t, "valid.go", smallGoSrc)
+	var buf bytes.Buffer
+	if err := Run(Options{Inputs: []string{bad, good}, Format: "json"}, &buf); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(buf.String(), "\n")
+	if len(lines) != 3 || lines[2] != "" {
+		t.Fatalf("expected two JSON lines: %q", buf.String())
+	}
+	var fallback rawFile
+	if err := json.Unmarshal([]byte(lines[0]), &fallback); err != nil || !fallback.Raw || fallback.File != bad || fallback.Content != broken || fallback.Note == "" {
+		t.Fatalf("invalid fallback: %s (%v)", lines[0], err)
+	}
+	var summary struct {
+		Package string `json:"package"`
+	}
+	if err := json.Unmarshal([]byte(lines[1]), &summary); err != nil || summary.Package != "tiny" {
+		t.Fatalf("invalid summary: %s (%v)", lines[1], err)
+	}
+}

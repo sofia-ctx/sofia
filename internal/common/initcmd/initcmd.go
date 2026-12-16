@@ -654,7 +654,6 @@ func renderMarkdown(w io.Writer, res *Result) {
 
 func renderJSON(w io.Writer, res *Result) error {
 	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false)
 	return enc.Encode(res)
 }

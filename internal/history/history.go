@@ -507,7 +507,6 @@ func render(w io.Writer, format string, v any) error {
 		return renderMarkdown(w, v)
 	case "json":
 		enc := json.NewEncoder(w)
-		enc.SetIndent("", "  ")
 		enc.SetEscapeHTML(false)
 		return enc.Encode(v)
 	default:

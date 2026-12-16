@@ -248,7 +248,6 @@ func renderShowJSON(w io.Writer, s *Session) error {
 		v.End = s.End.Format(time.RFC3339)
 	}
 	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false)
 	return enc.Encode(v)
 }

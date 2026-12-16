@@ -47,6 +47,14 @@ func TestBytePagesAreValidCompleteAndResumable(t *testing.T) {
 					t.Fatal("missing byte_limited marker")
 				}
 				if format == "json" {
+					var compact bytes.Buffer
+					if err := json.Compact(&compact, out); err != nil {
+						t.Fatal(err)
+					}
+					compact.WriteByte('\n')
+					if !bytes.Equal(out, compact.Bytes()) {
+						t.Fatal("expected compact JSON followed by one newline")
+					}
 					var parsed Result
 					if err := json.Unmarshal(out, &parsed); err != nil {
 						t.Fatal(err)

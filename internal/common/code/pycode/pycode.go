@@ -430,7 +430,6 @@ func renderMarkdown(w io.Writer, p *PyFile) {
 
 func renderJSON(w io.Writer, p *PyFile) error {
 	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false)
 	return enc.Encode(p)
 }

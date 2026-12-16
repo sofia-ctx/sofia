@@ -223,7 +223,6 @@ func RenderStatusAll(w io.Writer, format string, sts []PackStatus) error {
 
 func writeJSON(w io.Writer, v any) error {
 	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false)
 	return enc.Encode(v)
 }

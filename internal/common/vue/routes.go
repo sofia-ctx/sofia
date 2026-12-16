@@ -272,7 +272,6 @@ func render(w io.Writer, format string, routes []Route) error {
 		return nil
 	case "json":
 		enc := json.NewEncoder(w)
-		enc.SetIndent("", "  ")
 		enc.SetEscapeHTML(false)
 		return enc.Encode(routes)
 	default:

@@ -65,7 +65,8 @@ A requested symbol that isn't found doesn't fail the whole
 call: whatever's found still comes back, with a comment marking what's
 missing (and the available names) — unless NONE of the requested symbols
 exist, which errors. Symbol slicing needs a single real file, not a
-directory or glob.
+directory or glob. With --json, a successful selection returns an ordered
+array with file, symbol and text or error, including available names on misses.
 
 PHP also accepts '$property' and 'Class::$property::get' (quote the $).
 PHP slices require a clean parse of the original source, without recovery.

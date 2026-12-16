@@ -570,7 +570,6 @@ func mdList(w io.Writer, label string, xs []string) {
 
 func renderJSON(w io.Writer, f *TSFile) error {
 	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false)
 	return enc.Encode(f)
 }

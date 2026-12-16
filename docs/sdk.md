@@ -14,6 +14,8 @@ them in.
 reference consumer: a plugin whose PHP-parsing commands are built entirely
 on this SDK.
 
+Commands using `cliflags.AttachFormatFlags` read `SOFIA_FORMAT` at execution time when no explicit format was requested. The helper accepts `toon`, `json` and `md` and rejects unknown nonempty values. A command with a fixed output mode should preserve that mode when the format is inherited. The host supplies `toon` to subprocess plugins by default.
+
 ## The packages
 
 | Package | What it does | Entry point |

@@ -87,7 +87,6 @@ func runResume(path, format string, w io.Writer) error {
 		renderResumeMarkdown(cw, b)
 	case "json":
 		enc := json.NewEncoder(cw)
-		enc.SetIndent("", "  ")
 		enc.SetEscapeHTML(false)
 		renderErr = enc.Encode(b)
 	default:

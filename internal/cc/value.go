@@ -274,7 +274,6 @@ func runValue(sessions []*Session, now time.Time, days int, format string, w io.
 		renderValueMarkdown(cw, v)
 	case "json":
 		enc := json.NewEncoder(cw)
-		enc.SetIndent("", "  ")
 		enc.SetEscapeHTML(false)
 		renderErr = enc.Encode(v)
 	default:

@@ -58,7 +58,8 @@ func openText(path string) (*os.File, error) {
 type Hit struct {
 	Pattern string // which input pattern produced the hit
 	Line    int
-	Col     int
+	Col     int // zero-based byte offset in Text
+	EndCol  int `json:"-"` // exclusive byte offset of the match
 	Text    string
 }
 
@@ -136,7 +137,11 @@ func scanFileLiteral(path string, opts Options) ([]Hit, []string, error) {
 			haystack = strings.ToLower(text)
 		}
 		for i, needle := range needles {
-			hits = append(hits, scanLineLiteral(text, haystack, needle, opts.Patterns[i], lineNum, opts.WordBound)...)
+			matches := scanLineLiteral(text, haystack, needle, opts.Patterns[i], lineNum, opts.WordBound)
+			if len(matches) > 0 && text != haystack {
+				restoreColumns(matches, text, haystack)
+			}
+			hits = append(hits, matches...)
 		}
 	}
 	if err := sc.Err(); err != nil {
@@ -164,13 +169,35 @@ func scanLineLiteral(text, haystack, needle, pattern string, lineNum int, wordBo
 			offset = col + 1
 			continue
 		}
-		hits = append(hits, Hit{Pattern: pattern, Line: lineNum, Col: col, Text: text})
+		hits = append(hits, Hit{Pattern: pattern, Line: lineNum, Col: col, EndCol: col + len(needle), Text: text})
 		offset = col + len(needle)
 		if offset == col {
 			offset++
 		}
 	}
 	return hits
+}
+
+// Unicode lowercasing can change byte widths (e.g. K becomes k). Advance
+// through the two strings once, in the order of the non-overlapping hits.
+func restoreColumns(hits []Hit, text, lower string) {
+	if strings.IndexFunc(text, func(r rune) bool { return r >= utf8.RuneSelf }) < 0 {
+		return
+	}
+	src, dst := 0, 0
+	original := func(offset int) int {
+		for dst < offset {
+			_, n := utf8.DecodeRuneInString(text[src:])
+			_, m := utf8.DecodeRuneInString(lower[dst:])
+			src += n
+			dst += m
+		}
+		return src
+	}
+	for i := range hits {
+		hits[i].Col = original(hits[i].Col)
+		hits[i].EndCol = original(hits[i].EndCol)
+	}
 }
 
 func scanFileRegex(path string, opts Options) ([]Hit, []string, error) {
@@ -209,6 +236,7 @@ func scanFileRegex(path string, opts Options) ([]Hit, []string, error) {
 					Pattern: opts.Patterns[i],
 					Line:    lineNum,
 					Col:     idx[0],
+					EndCol:  idx[1],
 					Text:    text,
 				})
 			}

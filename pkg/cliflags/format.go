@@ -6,16 +6,17 @@ package cliflags
 
 import (
 	"fmt"
+	"os"
 
 	"github.com/spf13/cobra"
 )
 
-// AttachFormatFlags adds --format (default "toon") plus --md and --json
+// AttachFormatFlags adds --format (SOFIA_FORMAT or "toon") plus --md and --json
 // boolean aliases to cmd. Call this from any tool that emits TOON/MD/JSON
 // to keep the flag surface consistent. The resolved format is written to
 // *format via a PreRunE that runs before the command's own RunE.
 func AttachFormatFlags(cmd *cobra.Command, format *string) {
-	cmd.Flags().StringVar(format, "format", "toon", "output format: toon | md | json")
+	cmd.Flags().StringVar(format, "format", "toon", "output format: toon | md | json (overrides SOFIA_FORMAT)")
 	cmd.Flags().Bool("md", false, "alias for --format=md")
 	cmd.Flags().Bool("json", false, "alias for --format=json")
 	_ = cmd.RegisterFlagCompletionFunc("format", FormatCompletion)
@@ -26,6 +27,16 @@ func AttachFormatFlags(cmd *cobra.Command, format *string) {
 			return fmt.Errorf("--md and --json are mutually exclusive")
 		}
 		fmtChanged := c.Flags().Changed("format")
+		if !fmtChanged && !md && !j {
+			switch env := os.Getenv("SOFIA_FORMAT"); env {
+			case "":
+				// Keep the command's own default.
+			case "toon", "md", "json":
+				*format = env
+			default:
+				return fmt.Errorf("invalid SOFIA_FORMAT %q (use toon, md or json)", env)
+			}
+		}
 		if md {
 			if fmtChanged && *format != "md" {
 				return fmt.Errorf("--md conflicts with --format=%s", *format)

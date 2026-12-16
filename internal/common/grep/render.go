@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/sofia-ctx/sofia/pkg/toon"
@@ -14,7 +15,6 @@ var hitFields = []string{"file", "line", "col", "enclosing", "text"}
 
 func renderJSON(w io.Writer, r *Result) error {
 	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false)
 	return enc.Encode(r)
 }
@@ -38,7 +38,7 @@ func renderTOON(w io.Writer, r *Result, maxPerPattern int) {
 				toon.Scalar(h.File),
 				h.Line, h.Col,
 				toon.Scalar(h.Enclosing),
-				toon.Scalar(trim(h.Text, 200)),
+				toon.Scalar(preview(h)),
 			)
 		}
 		if truncated > 0 {
@@ -66,7 +66,7 @@ func renderMarkdown(w io.Writer, r *Result, maxPerPattern int) {
 				fmt.Fprintf(w, "  %s", h.Enclosing)
 			}
 			fmt.Fprintln(w)
-			fmt.Fprintf(w, "    %s\n", trim(h.Text, 200))
+			fmt.Fprintf(w, "    %s\n", preview(h))
 		}
 		if truncated > 0 {
 			fmt.Fprintf(w, "  ... (+%d more)\n", truncated)
@@ -126,11 +126,11 @@ func renderContextual(w io.Writer, r *Result, opts Options) {
 				}
 			}
 			for line := first; line < hit.Line; line++ {
-				fmt.Fprintf(w, "%s%d- %s\n", indent, line, toon.Scalar(trim(lines[line-1], 200)))
+				fmt.Fprintf(w, "%s%d- %s\n", indent, line, toon.Scalar(trim(lines[line-1], previewBytes)))
 			}
-			fmt.Fprintf(w, "%s%d:%d %s\n", indent, hit.Line, hit.Col, toon.Scalar(trim(hit.Text, 200)))
+			fmt.Fprintf(w, "%s%d:%d %s\n", indent, hit.Line, hit.Col, toon.Scalar(preview(hit)))
 			for line := hit.Line + 1; line <= last; line++ {
-				fmt.Fprintf(w, "%s%d- %s\n", indent, line, toon.Scalar(trim(lines[line-1], 200)))
+				fmt.Fprintf(w, "%s%d- %s\n", indent, line, toon.Scalar(trim(lines[line-1], previewBytes)))
 			}
 			lastLine = max(hit.Line, last)
 		}
@@ -153,6 +153,38 @@ func writeTextTail(w io.Writer, r *Result) {
 		fmt.Fprintf(w, "skipped: %d # binary or over-long lines\n", r.Skipped)
 	}
 	writePage(w, r.Page)
+}
+
+const previewBytes = 200
+
+// Keep the full match when it fits. Otherwise start at the match and
+// show its first previewBytes. All positions are in the original line.
+func preview(h Hit) string {
+	s := h.Text
+	start := min(h.Col, len(s))
+	end := min(max(start, h.endCol), len(s))
+	left := start - len(strings.TrimLeftFunc(s[:start], unicode.IsSpace))
+	right := end + len(strings.TrimRightFunc(s[end:], unicode.IsSpace))
+	if right-left <= previewBytes {
+		return s[left:right]
+	}
+	contextBytes := max(0, previewBytes-(end-start))
+	from := min(max(left, start-contextBytes/2), right-previewBytes)
+	for from < start && !utf8.RuneStart(s[from]) {
+		from++
+	}
+	to := min(from+previewBytes, right)
+	for to > from && to < right && !utf8.RuneStart(s[to]) {
+		to--
+	}
+	text := s[from:to]
+	if from > left {
+		text = "…" + text
+	}
+	if to < right {
+		text += "…"
+	}
+	return text
 }
 
 func trim(s string, max int) string {

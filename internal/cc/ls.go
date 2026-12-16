@@ -105,7 +105,6 @@ func runLs(projectsDir string, opts lsOptions, w io.Writer) error {
 		renderLsMarkdown(cw, rows)
 	case "json":
 		enc := json.NewEncoder(cw)
-		enc.SetIndent("", "  ")
 		enc.SetEscapeHTML(false)
 		renderErr = enc.Encode(rows)
 	default:

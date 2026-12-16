@@ -220,3 +220,25 @@ func TestWordBoundaryViolated(t *testing.T) {
 		}
 	}
 }
+
+func TestOriginalByteRangeAfterLowercase(t *testing.T) {
+	line := "Kİ: Kод и КОД"
+	for _, tc := range []struct {
+		pattern string
+		regex   bool
+		want    string
+	}{
+		{"kод", false, "Kод"},
+		{"код", false, "КОД"},
+		{"К[а-я]+", true, "КОД"},
+	} {
+		hits, _, err := ScanFile(writeTemp(t, line), Options{Patterns: []string{tc.pattern}, Regex: tc.regex})
+		if err != nil || len(hits) != 1 {
+			t.Fatal(err, hits)
+		}
+		h := hits[0]
+		if got := line[h.Col:h.EndCol]; got != tc.want {
+			t.Errorf("%s matched %q, want %q", tc.pattern, got, tc.want)
+		}
+	}
+}

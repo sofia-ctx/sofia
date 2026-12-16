@@ -84,3 +84,33 @@ func TestFormatCompletion(t *testing.T) {
 		t.Fatalf("expected 3 results, got %d", len(results))
 	}
 }
+
+func TestFormatEnvironment(t *testing.T) {
+	for _, tc := range []struct {
+		env  string
+		args []string
+		want string
+	}{
+		{"", nil, "toon"},
+		{"json", nil, "json"},
+		{"md", nil, "md"},
+		{"toon", nil, "toon"},
+		{"json", []string{"--md"}, "md"},
+		{"md", []string{"--json"}, "json"},
+		{"json", []string{"--format=toon"}, "toon"},
+		{"invalid", []string{"--format=json"}, "json"},
+		{"invalid", nil, ""},
+		{"md", []string{"--json", "--md"}, ""},
+		{"json", []string{"--format=md", "--json"}, ""},
+	} {
+		cmd, format := newCmdWithFormat()
+		t.Setenv("SOFIA_FORMAT", tc.env)
+		cmd.SilenceUsage = true
+		cmd.SilenceErrors = true
+		cmd.SetArgs(append([]string{}, tc.args...))
+		err := cmd.Execute()
+		if (tc.want == "") != (err != nil) || err == nil && *format != tc.want {
+			t.Errorf("env %q args %v: got %q, %v, want %q", tc.env, tc.args, *format, err, tc.want)
+		}
+	}
+}

@@ -235,7 +235,6 @@ func render(w io.Writer, format string, pkgs []Pkg) error {
 		return renderMarkdown(w, pkgs)
 	case "json":
 		enc := json.NewEncoder(w)
-		enc.SetIndent("", "  ")
 		enc.SetEscapeHTML(false)
 		return enc.Encode(pkgs)
 	default:

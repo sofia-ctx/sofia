@@ -247,7 +247,6 @@ func runCandidates(sessions []*Session, minCount, limit int, format string, w io
 		renderCandidatesMarkdown(cw, c)
 	case "json":
 		enc := json.NewEncoder(cw)
-		enc.SetIndent("", "  ")
 		enc.SetEscapeHTML(false)
 		renderErr = enc.Encode(c)
 	default:

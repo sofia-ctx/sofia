@@ -396,7 +396,6 @@ func render(w io.Writer, format string, statuses []Status, drift, unknown int) e
 		return nil
 	case "json":
 		enc := json.NewEncoder(w)
-		enc.SetIndent("", "  ")
 		enc.SetEscapeHTML(false)
 		return enc.Encode(statuses)
 	default:

@@ -47,7 +47,7 @@ func TestRenderJSONIncludesFront(t *testing.T) {
 	if err := renderJSON(&b, sampleResult()); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(b.String(), `"front_url": "http://myapp-s2.localhost:5283"`) {
+	if !strings.Contains(b.String(), `"front_url":"http://myapp-s2.localhost:5283"`) {
 		t.Errorf("JSON missing front_url:\n%s", b.String())
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func runCommand(t *testing.T, root string, args ...string) (string, error) {
@@ -141,6 +142,86 @@ func TestGrepTextModeConflicts(t *testing.T) {
 	} {
 		if _, err := runCommand(t, root, args...); err == nil {
 			t.Errorf("accepted incompatible flags: %v", args)
+		}
+	}
+}
+
+func TestGrepPrefersExplicitDisplayToEnvironment(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "input.txt"), []byte("before\nmatch\nafter\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SOFIA_FORMAT", "json")
+	if out, err := runCommand(t, root, "match"); err != nil || !json.Valid([]byte(out)) {
+		t.Fatalf("expected JSON, got %q, %v", out, err)
+	}
+	for _, args := range [][]string{{"--group", "match"}, {"-C", "1", "match"}, {"-l", "match"}} {
+		out, err := runCommand(t, root, args...)
+		if err != nil || json.Valid([]byte(out)) || !strings.Contains(out, "input.txt") {
+			t.Fatalf("%v: expected text, got %q, %v", args, out, err)
+		}
+		if _, err := runCommand(t, root, append(args, "--json")...); err == nil {
+			t.Errorf("%v should reject explicit --json", args)
+		}
+	}
+}
+
+func TestPreviewFollowsEachMatch(t *testing.T) {
+	t.Setenv("SOFIA_FORMAT", "")
+	root := t.TempDir()
+	left := strings.Repeat("ж🚀", 60)
+	line := "\t" + left + "первый Флот42 " + left + "второй Флот12345 " + left
+	if err := os.WriteFile(filepath.Join(root, "input.txt"), []byte(line), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{}, {"--group"}, {"-C", "1"}, {"--md"}} {
+		out, err := runCommand(t, root, append(args, "--regex", "Флот[0-9]+")...)
+		if err != nil || !strings.Contains(out, "первый Флот42") || !strings.Contains(out, "второй Флот12345") || !utf8.ValidString(out) || strings.Count(out, "…") != 4 {
+			t.Fatalf("args %v: %v\n%s", args, err, out)
+		}
+	}
+	out, err := runCommand(t, root, "--json", "Флот")
+	var result Result
+	if err != nil || json.Unmarshal([]byte(out), &result) != nil || len(result.Patterns) != 1 || len(result.Patterns[0].Hits) != 2 {
+		t.Fatal(err, out)
+	}
+	for i, h := range result.Patterns[0].Hits {
+		if h.Text != line || !strings.HasPrefix(line[h.Col:], "Флот") || (i == 1 && h.Col != strings.LastIndex(line, "Флот")) {
+			t.Fatal(h)
+		}
+	}
+}
+
+func TestPreviewKeepsLongRegexAndLineEnd(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("SOFIA_FORMAT", "")
+	match := strings.Repeat("д", 100)
+	line := strings.Repeat("я", 124) + "🎯" + match + strings.Repeat("x", 130) + " финал"
+	if err := os.WriteFile(filepath.Join(root, "input.txt"), []byte(line), 0600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runCommand(t, root, "--regex", "д+|финал$")
+	if err != nil || !strings.Contains(out, "…"+match+"…") || !strings.Contains(out, " финал") || !utf8.ValidString(out) {
+		t.Fatal(err, out)
+	}
+}
+
+func TestPreviewBounds(t *testing.T) {
+	prefix := strings.Repeat("ж", 150)
+	long := "начало" + strings.Repeat("☀", 100)
+	for _, tc := range []struct {
+		text     string
+		col, end int
+		want     string
+	}{
+		{"   short  ", 3, 8, "short"},
+		{"\t  short  ", 0, 3, "\t  short"},
+		{prefix, len(prefix), len(prefix), "…" + strings.Repeat("ж", 100)},
+		{long, 0, len(long), "начало" + strings.Repeat("☀", 62) + "…"},
+		{prefix + "  ", len(prefix), len(prefix) + 2, "…" + strings.Repeat("ж", 99) + "  "},
+	} {
+		if got := preview(Hit{Text: tc.text, Col: tc.col, endCol: tc.end}); got != tc.want {
+			t.Errorf("preview %q, want %q", got, tc.want)
 		}
 	}
 }

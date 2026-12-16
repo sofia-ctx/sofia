@@ -156,7 +156,6 @@ func renderInfoMarkdown(w io.Writer, d Descriptor) error {
 
 func writeJSON(w io.Writer, v any) error {
 	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false)
 	return enc.Encode(v)
 }

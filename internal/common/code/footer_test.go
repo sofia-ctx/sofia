@@ -139,7 +139,27 @@ func TestJSONOutputHasNoFooter(t *testing.T) {
 	if err := Run(Options{Inputs: []string{p}, Symbols: []string{"Bar"}, Format: "json"}, &buf); err != nil {
 		t.Fatalf("Run slice: %v", err)
 	}
-	if strings.Contains(buf.String(), "# sf") {
-		t.Fatalf("slice json carries a footer:\n%s", buf.String())
+	var slices []struct{ File, Symbol, Text, Error string }
+	if err := json.Unmarshal(buf.Bytes(), &slices); err != nil || len(slices) != 1 || slices[0].Symbol != "Bar" || slices[0].File != p || !strings.Contains(slices[0].Text, "func Bar()") {
+		t.Fatalf("invalid JSON slice: %v\n%s", err, buf.String())
+	}
+}
+
+func TestJSONPartialSlices(t *testing.T) {
+	structuralOnly(t)
+	p := writeTmp(t, "a.ts", "export function hit() { return 1 }\n")
+	var buf bytes.Buffer
+	if err := Run(Options{Inputs: []string{p}, Symbols: []string{"absent", "hit"}, Format: "json"}, &buf); err != nil {
+		t.Fatal(err)
+	}
+	var slices []struct {
+		File, Symbol, Text, Error string
+		Available                 []string
+	}
+	if err := json.Unmarshal(buf.Bytes(), &slices); err != nil || len(slices) != 2 {
+		t.Fatalf("invalid JSON slices: %v\n%s", err, buf.String())
+	}
+	if slices[0].Symbol != "absent" || slices[0].Error == "" || len(slices[0].Available) == 0 || slices[1].Symbol != "hit" || !strings.Contains(slices[1].Text, "return 1") {
+		t.Fatalf("bad partial result: %+v", slices)
 	}
 }

@@ -311,7 +311,6 @@ func renderBranches(w io.Writer, format string, branches []Branch) error {
 		return nil
 	case "json":
 		enc := json.NewEncoder(w)
-		enc.SetIndent("", "  ")
 		enc.SetEscapeHTML(false)
 		return enc.Encode(branches)
 	default:

@@ -284,7 +284,6 @@ func renderPRs(w io.Writer, format string, prs []PR) error {
 		return nil
 	case "json":
 		enc := json.NewEncoder(w)
-		enc.SetIndent("", "  ")
 		enc.SetEscapeHTML(false)
 		return enc.Encode(prs)
 	default:

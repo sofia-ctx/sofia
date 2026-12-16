@@ -3,6 +3,8 @@ package grep
 import (
 	"errors"
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -10,6 +12,10 @@ import (
 
 	"github.com/sofia-ctx/sofia/pkg/cliflags"
 )
+
+// Restrict the hint to simple alternatives, excluding escaped pipes, empty
+// branches and punctuation in literals such as code expressions.
+var simpleAlternation = regexp.MustCompile(`^[\pL\pN_.-]+(?:\|[\pL\pN_.-]+)+$`)
 
 // NewCommand returns the `sf grep` Cobra command.
 func NewCommand() *cobra.Command {
@@ -41,6 +47,9 @@ All formats also default to 60 total hits and 16384 rendered bytes including
 the footer. --max-bytes 0 disables the byte cap; otherwise the minimum is
 512. Follow page.next_offset with --offset. Oversized individual results
 return an error with required_bytes; retry the same offset with that limit.
+
+TOON, Markdown and grouped/context hits show up to 200 source bytes around
+the match. Longer matches show their beginning. JSON keeps the full line.
 
 Use -e PATTERN for each explicit pattern, -i to ignore case, and --limit
 as an alias for --max-total. -l lists unique matching files; its limits and
@@ -92,6 +101,11 @@ first so it's read as a pattern: sf grep -- "->method".`,
 	}
 	cmd.RunE = func(c *cobra.Command, args []string) error {
 		runOpts := opts
+		// Display modes request text even when the environment prefers JSON.
+		// Leave incompatible explicit flags for the normal validation below.
+		if (opts.Group || opts.FilesOnly || opts.Context > 0) && !c.Flags().Changed("format") && !c.Flags().Changed("json") && !c.Flags().Changed("md") {
+			runOpts.Format = "toon"
+		}
 		runOpts.Root = rootFlag
 		runOpts.Patterns = append(append([]string(nil), patternFlags...), args...)
 		runOpts.Exts = splitCSV(extFlag)
@@ -101,7 +115,12 @@ first so it's read as a pattern: sf grep -- "->method".`,
 			fmt.Fprintln(c.ErrOrStderr(), "note: --regex overrides --word; use \\b in your pattern instead")
 			runOpts.WordBound = false
 		}
-		return Run(runOpts, c.OutOrStdout())
+		page, err := run(runOpts, c.OutOrStdout())
+		if err == nil && page.Total == 0 && runOpts.Offset == 0 && !runOpts.Regex &&
+			runOpts.Format == "toon" && slices.ContainsFunc(runOpts.Patterns, simpleAlternation.MatchString) {
+			fmt.Fprintln(c.ErrOrStderr(), "hint: use --regex for alternation, or pass separate -e patterns")
+		}
+		return err
 	}
 
 	return cmd

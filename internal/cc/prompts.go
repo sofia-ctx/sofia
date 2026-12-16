@@ -77,7 +77,6 @@ func runPrompts(path, format string, w io.Writer) error {
 		}
 	case "json":
 		enc := json.NewEncoder(cw)
-		enc.SetIndent("", "  ")
 		enc.SetEscapeHTML(false)
 		renderErr = enc.Encode(map[string]any{"id": s.ID, "project": s.Project, "prompts": s.UserPrompts})
 	default:

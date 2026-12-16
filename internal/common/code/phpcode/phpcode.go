@@ -284,7 +284,6 @@ func writeAPIHintMD(w io.Writer, s *php.Symbol) {
 
 func renderJSON(w io.Writer, s *php.Symbol) error {
 	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false)
 	return enc.Encode(s)
 }
