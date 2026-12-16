@@ -3,6 +3,7 @@ package grep
 import (
 	"fmt"
 	"io"
+	"sort"
 )
 
 // Page describes a stable window of hits, or of unique files in files-only
@@ -33,30 +34,64 @@ func outputPage(r *Result, opts Options) *Result {
 	}
 	out.Patterns = make([]*PatternResult, 0, len(r.Patterns))
 	out.Page = &Page{Offset: opts.Offset}
-	index := 0
+	start, skip := 0, opts.Offset
+	if opts.BalancePatterns {
+		start, skip = patternRound(r.Patterns, opts.Offset)
+	}
 	for _, pr := range r.Patterns {
 		p := *pr
 		p.Total = len(pr.Hits)
-		p.Hits = []Hit{}
 		out.Page.Total += p.Total
 		end := p.Total
-		if opts.MaxPerPattern > 0 && end > opts.MaxPerPattern {
-			end = opts.MaxPerPattern
+		if opts.MaxPerPattern > 0 {
+			end = min(end, opts.MaxPerPattern)
 		}
 		out.Page.Eligible += end
-		for _, h := range pr.Hits[:end] {
-			if index >= opts.Offset && (opts.MaxTotal == 0 || out.Page.Shown < opts.MaxTotal) {
-				p.Hits = append(p.Hits, h)
-				out.Page.Shown++
-			}
-			index++
+		if opts.BalancePatterns {
+			end = min(end, start+roundSize)
 		}
-		p.Shown = len(p.Hits)
+		first := min(start, end)
+		skipped := min(skip, end-first)
+		first += skipped
+		skip -= skipped
+		p.Shown = end - first
+		if opts.MaxTotal > 0 {
+			p.Shown = min(p.Shown, opts.MaxTotal-out.Page.Shown)
+		}
+		p.Hits = pr.Hits[first : first+p.Shown]
 		p.Truncated = p.Total - p.Shown
+		out.Page.Shown += p.Shown
 		out.Patterns = append(out.Patterns, &p)
 	}
 	finishPage(out.Page)
 	return &out
+}
+
+const roundSize = 30
+
+// patternRound locates a global offset in rounds of 30 hits per pattern.
+// A page ends at the round boundary so each pattern has a single section.
+// The offset is independent of page size, including byte-limited retries.
+func patternRound(patterns []*PatternResult, offset int) (start, skip int) {
+	if offset < roundSize {
+		return 0, offset
+	}
+	longest := 0
+	for _, p := range patterns {
+		longest = max(longest, len(p.Hits))
+	}
+	prefix := func(n int) int {
+		total := 0
+		for _, p := range patterns {
+			total += min(n, len(p.Hits))
+		}
+		return total
+	}
+	round := sort.Search(longest/roundSize, func(i int) bool {
+		return prefix((i+1)*roundSize) > offset
+	})
+	start = round * roundSize
+	return start, offset - prefix(start)
 }
 
 func finishPage(page *Page) {

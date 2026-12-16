@@ -204,20 +204,6 @@ func TestRun_CyrillicStemSubstring(t *testing.T) {
 	}
 }
 
-// TestNewCommand_MaxPerPatternDefault30 locks the P0-4 token-tail fix: the CLI
-// caps hits per pattern at 30 by default (broad patterns like "public function"
-// otherwise dumped hundreds of context-rich hits). 0 stays the unlimited escape.
-func TestNewCommand_MaxPerPatternDefault30(t *testing.T) {
-	cmd := NewCommand()
-	f := cmd.Flags().Lookup("max-per-pattern")
-	if f == nil {
-		t.Fatal("expected --max-per-pattern flag")
-	}
-	if f.DefValue != "30" {
-		t.Errorf("--max-per-pattern default = %q, want \"30\"", f.DefValue)
-	}
-}
-
 func TestRun_MaxPerPattern(t *testing.T) {
 	root := scaffoldTree(t)
 	var buf bytes.Buffer

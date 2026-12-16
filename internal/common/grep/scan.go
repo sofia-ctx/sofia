@@ -25,21 +25,22 @@ import (
 )
 
 type Options struct {
-	Root          string
-	Patterns      []string
-	Format        string // "toon" | "md" | "json"
-	CaseSensitive bool
-	WordBound     bool
-	Regex         bool
-	FilesOnly     bool
-	Context       int
-	Group         bool
-	Exts          []string // file extensions to include (".php" etc.); empty = all
-	ExtraIgnore   []string // extra directory names to skip in addition to defaults
-	MaxPerPattern int      // 0 = unlimited
-	MaxTotal      int      // 0 = unlimited; CLI defaults to 60
-	MaxBytes      int      // 0 = unlimited; CLI defaults to 16 KiB
-	Offset        int      // offset in the per-pattern capped result
+	Root            string
+	Patterns        []string
+	Format          string // "toon" | "md" | "json"
+	CaseSensitive   bool
+	WordBound       bool
+	Regex           bool
+	FilesOnly       bool
+	Context         int
+	Group           bool
+	Exts            []string // file extensions to include (".php" etc.); empty = all
+	ExtraIgnore     []string // extra directory names to skip in addition to defaults
+	MaxPerPattern   int      // explicit cap across all pages, 0 = unlimited
+	BalancePatterns bool     // share pages across patterns when no explicit cap was requested
+	MaxTotal        int      // 0 = unlimited; CLI defaults to 60
+	MaxBytes        int      // 0 = unlimited; CLI defaults to 16 KiB
+	Offset          int      // offset in search order
 }
 
 type Hit struct {

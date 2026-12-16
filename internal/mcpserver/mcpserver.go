@@ -61,7 +61,7 @@
 //     is required in the generated schema; WITH `omitempty` it is optional.
 //     Only genuinely-required inputs (code.files, grep.patterns,
 //     composer_show.package) omit it.
-//   - CLI flag defaults that are non-zero (grep --case=true, --max-per-pattern=30,
+//   - CLI flag defaults that are non-zero (grep --case=true, --max-total=60,
 //     cc/github --limit, …) can't be expressed as a Go zero value, so those
 //     fields are pointers (*int/*bool): nil ⇒ "apply the CLI default", via the
 //     orInt/orBool helpers below. This keeps the MCP defaults identical to the

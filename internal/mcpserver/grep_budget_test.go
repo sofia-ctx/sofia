@@ -20,7 +20,7 @@ func TestGrepMCPByteBudgetAndContinuation(t *testing.T) {
 	}
 	ctx := context.Background()
 	client := connectInMemory(ctx, t)
-	args := map[string]any{"root": root, "patterns": []string{"needle"}, "max_per_pattern": 0, "max_total": 0, "max_bytes": 1200}
+	args := map[string]any{"root": root, "patterns": []string{"needle"}, "max_bytes": 1200}
 	seen := 0
 	for {
 		args["offset"] = seen

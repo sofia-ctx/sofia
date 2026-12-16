@@ -41,9 +41,11 @@ By default patterns are literal substrings (grep-style), so a stem like
 or --regex for Go regular expressions. Default ignores cover vendor/,
 node_modules/, var/, .git/ and friends.
 
-Output is capped at 30 hits per pattern (a "# +N more truncated" line marks
-the rest); pass --max-per-pattern 0 for every hit, or a higher number.
-All formats also default to 60 total hits and 16384 rendered bytes including
+A single pattern can fill the page. With several matching patterns, search
+returns rounds of up to 30 hits per pattern. Follow the next offset to
+reach every hit. Explicit --max-per-pattern N caps the entire result for
+each pattern. Use 0 for uncapped pattern order without rounds.
+All formats default to 60 hits per page and 16384 rendered bytes including
 the footer. --max-bytes 0 disables the byte cap; otherwise the minimum is
 512. Follow page.next_offset with --offset. Oversized individual results
 return an error with required_bytes; retry the same offset with that limit.
@@ -58,8 +60,8 @@ offset count files across all patterns, and --max-per-pattern does not apply.
 enclosing scope. These three output options require the default text format;
 -l cannot be combined with --group or positive -C.
 
-A pattern that starts with "-" (e.g. "->method") looks like a flag; put "--"
-first so it's read as a pattern: sf grep -- "->method".`,
+For patterns starting with "-", use -e: sf grep --ext php -e "->method".
+All arguments after "--" are patterns, including anything resembling a flag.`,
 		SilenceUsage: true,
 	}
 
@@ -74,11 +76,11 @@ first so it's read as a pattern: sf grep -- "->method".`,
 	cmd.Flags().BoolVar(&opts.Group, "group", false, "group hits by file and enclosing scope (default text format only)")
 	cmd.Flags().StringVar(&extFlag, "ext", "", "comma-separated extensions to include (e.g. \"php,ts,vue\"); empty = all")
 	cmd.Flags().StringVar(&ignoreFlag, "ignore-dir", "", "comma-separated extra directory names to skip")
-	cmd.Flags().IntVar(&opts.MaxPerPattern, "max-per-pattern", 30, "limit hits per pattern (0 = unlimited)")
+	cmd.Flags().IntVar(&opts.MaxPerPattern, "max-per-pattern", 0, "explicit cap per pattern across all pages (0 = unlimited, no rounds)")
 	cmd.Flags().IntVar(&opts.MaxTotal, "max-total", 60, "limit hits across all patterns, in every format (0 = unlimited)")
 	cmd.Flags().IntVar(&opts.MaxTotal, "limit", 60, "alias for --max-total")
 	cmd.Flags().IntVar(&opts.MaxBytes, "max-bytes", DefaultMaxBytes, "maximum UTF-8 stdout bytes including footer (0 = unlimited; otherwise at least 512)")
-	cmd.Flags().IntVar(&opts.Offset, "offset", 0, "skip hits in the per-pattern capped result; use page.next_offset to continue")
+	cmd.Flags().IntVar(&opts.Offset, "offset", 0, "skip hits in search order; follow page.next_offset")
 	cliflags.AttachFormatFlags(cmd, &opts.Format)
 
 	_ = cmd.RegisterFlagCompletionFunc("root", cliflags.DirOnly)
@@ -106,6 +108,7 @@ first so it's read as a pattern: sf grep -- "->method".`,
 		if (opts.Group || opts.FilesOnly || opts.Context > 0) && !c.Flags().Changed("format") && !c.Flags().Changed("json") && !c.Flags().Changed("md") {
 			runOpts.Format = "toon"
 		}
+		runOpts.BalancePatterns = !c.Flags().Changed("max-per-pattern")
 		runOpts.Root = rootFlag
 		runOpts.Patterns = append(append([]string(nil), patternFlags...), args...)
 		runOpts.Exts = splitCSV(extFlag)

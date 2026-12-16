@@ -17,7 +17,7 @@ Already know the path? Use `sf code -n file.php first second` or `sf code a.php:
 | Map a small, relevant directory | reading files one by one | `sf code <dir> --brief` (recursive, one call) |
 | Only the public surface | — | `sf code <file> --exported`; PHP with traits/parents — `--api` |
 | One function/method/type's body | re-reading the whole file | `sf code <file> <Sym1> [Sym2 …]` (one call, several bodies) |
-| Search with enclosing scopes | `rg -C` / `grep -rn` | `sf grep --group --ext=go,php -e '<pattern>'` (capped at 30 hits; `--regex`) |
+| Search with enclosing scopes | `rg -C` / `grep -rn` | `sf grep --group --ext=go,php -e '<pattern>'` (60 hits/page, follow `--offset`, use `--regex` for regex) |
 | Who defines/uses a symbol | `grep -rn` + opening each caller | `sf refs <symbol>` (one call, with enclosing context) |
 | What changed | full `git diff` | `sf changed [range]` (~48×) |
 | Resume work with a small context | re-reading everything from scratch | `sf cc resume [proj]` |

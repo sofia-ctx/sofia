@@ -42,10 +42,10 @@ type grepInput struct {
 	Case          *bool    `json:"case,omitempty" jsonschema:"case-sensitive search (default true)"`
 	Exts          []string `json:"exts,omitempty" jsonschema:"file extensions to include, e.g. [\"php\",\"ts\",\"vue\"]; empty = all"`
 	IgnoreDirs    []string `json:"ignore_dirs,omitempty" jsonschema:"extra directory names to skip on top of the defaults (vendor, node_modules, …)"`
-	MaxPerPattern *int     `json:"max_per_pattern,omitempty" jsonschema:"limit hits per pattern (0 = unlimited; default 30)"`
+	MaxPerPattern *int     `json:"max_per_pattern,omitempty" jsonschema:"explicit cap per pattern across pages (0 = unlimited in pattern order; omit to page all hits in rounds of 30 for multiple patterns)"`
 	MaxTotal      *int     `json:"max_total,omitempty" jsonschema:"limit hits across all patterns (0 = unlimited; default 60)"`
 	MaxBytes      *int     `json:"max_bytes,omitempty" jsonschema:"maximum output bytes including footer (0 = unlimited; otherwise at least 512; default 16384)"`
-	Offset        int      `json:"offset,omitempty" jsonschema:"hit offset in the per-pattern capped results; follow page.next_offset"`
+	Offset        int      `json:"offset,omitempty" jsonschema:"hit offset in search order; follow page.next_offset"`
 }
 
 type refsInput struct {
@@ -164,18 +164,19 @@ func registerTools(s *mcp.Server) {
 		Annotations: annotations(false),
 	}, func(_ context.Context, _ *mcp.CallToolRequest, in grepInput) (*mcp.CallToolResult, any, error) {
 		opts := grep.Options{
-			Root:          in.Root,
-			Patterns:      in.Patterns,
-			CaseSensitive: orBool(in.Case, true),
-			WordBound:     in.Word,
-			Regex:         in.Regex,
-			Exts:          in.Exts,
-			ExtraIgnore:   in.IgnoreDirs,
-			MaxPerPattern: orInt(in.MaxPerPattern, 30),
-			MaxTotal:      orInt(in.MaxTotal, 60),
-			MaxBytes:      orInt(in.MaxBytes, grep.DefaultMaxBytes),
-			Offset:        in.Offset,
-			Format:        jsonFormat,
+			Root:            in.Root,
+			Patterns:        in.Patterns,
+			CaseSensitive:   orBool(in.Case, true),
+			WordBound:       in.Word,
+			Regex:           in.Regex,
+			Exts:            in.Exts,
+			ExtraIgnore:     in.IgnoreDirs,
+			MaxPerPattern:   orInt(in.MaxPerPattern, 0),
+			BalancePatterns: in.MaxPerPattern == nil,
+			MaxTotal:        orInt(in.MaxTotal, 60),
+			MaxBytes:        orInt(in.MaxBytes, grep.DefaultMaxBytes),
+			Offset:          in.Offset,
+			Format:          jsonFormat,
 		}
 		if opts.Regex {
 			opts.WordBound = false // --regex overrides --word, as in the CLI

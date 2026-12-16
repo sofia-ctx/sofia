@@ -46,13 +46,19 @@ are from this repository's own Go tree.
   the fixed TOON overhead is a slight net loss (e.g. one hit: 39 vs 21
   tokens — negligible either way).
 
-## Default cap `--max-per-pattern 30`
+## Pagination replay
+
+On six fixed source snapshots, 468 successful searches were replayed with the same arguments, formats and 16 KiB byte budget. The old 30-hit cutoff prevented three offset requests from returning anything. The new pages returned 17, 30 and 30 hits for those calls. Across the 468 calls, 34 returned more records and none returned fewer. Combined stdout increased from 1,251,939 to 1,317,934 bytes (+5.3%). These counts include text layouts and file lists. They exclude additional verification calls following the cursors. No model cost or accuracy change was measured.
+
+## Historical measurement of `--max-per-pattern 30`
+
+These measurements predate pagination. Current searches default to 60 hits and 16 KiB per page. Multiple matching patterns share rounds of up to 30 hits each, and following `next_offset` reaches all matches. Explicit per-pattern limits still cap the whole search.
 
 The table above is about the economics **per hit** (parity with `rg`,
 cheaper than `-C2`). But the actual agent-side cost wasn't the price per
 hit, it was **how many hits**: 15 calls accounted for 79% of all grep tokens
 in the log (`public function` alone logged 13,952 tokens). So the default
-`--max-per-pattern` is now **30** (it used to be `0`, unlimited); the rest is
+`--max-per-pattern` at the time was **30** (it used to be `0`, unlimited); the rest is
 marked `# +N more truncated`, and `0` remains the escape hatch for "every
 hit."
 
@@ -64,7 +70,7 @@ hit."
 | `AsMessageHandler --ext php` | 5,220 | **1,116** | **4.7×** |
 | ≤30 hits / no match | = HEAD | = HEAD | 1.0× (cap doesn't fire) |
 
-`--max-per-pattern 0` returns the full output byte-for-byte (the escape
+In that version, `--max-per-pattern 0` returned the full output byte-for-byte (the escape
 hatch is verified). The cap doesn't touch enclosing context — the hits that
 are shown keep their context (a deliberate choice: `emit.SmallerOf` against
 the raw projection was **not** applied here, since TOON is already near

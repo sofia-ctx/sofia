@@ -18,6 +18,9 @@ const minMaxBytes = 512
 // cut serialized bytes or skip a hit that did not fit: next_offset addresses
 // the first unreturned hit in the same capped search result.
 func boundedOutput(raw *Result, opts Options) ([]byte, *Result, error) {
+	// Byte-budget probes vary MaxTotal. Keep the original search order even
+	// when an unlimited, pattern-ordered request needs a shorter page.
+	opts.BalancePatterns = opts.BalancePatterns && opts.MaxTotal > 0 && opts.MaxPerPattern == 0 && len(raw.Patterns) > 1
 	full := outputPage(raw, opts)
 	output, err := encodePage(full, opts)
 	if err != nil || opts.MaxBytes == 0 || len(output) <= opts.MaxBytes {
