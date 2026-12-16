@@ -39,7 +39,7 @@ import (
 )
 
 type Options struct {
-	numbered     map[string][]string // PHP selectors by input path, with source coordinates
+	numbered     map[string][]string // selectors by input path, with source coordinates
 	Inputs       []string            // one or more source files, directories, or glob patterns
 	Format       string              // toon | md | json
 	ExportedOnly bool
@@ -329,7 +329,7 @@ func validate(opts Options) error {
 		}
 		for _, p := range opts.Inputs {
 			if looksExpandable(p) {
-				return fmt.Errorf("sf code: numbered slices need a real PHP file: %s", p)
+				return fmt.Errorf("sf code: numbered slices need a real file: %s", p)
 			}
 		}
 	}

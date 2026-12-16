@@ -3,9 +3,7 @@ package code
 import (
 	"errors"
 	"os"
-	"regexp"
 	"slices"
-	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -23,7 +21,7 @@ func NewCommand() *cobra.Command {
 		lines    bool
 	)
 	cmd := &cobra.Command{
-		Use:   "code <file|dir|glob...> | <file> <symbol...> | <file.php::symbol...>",
+		Use:   "code <file|dir|glob...> | <file> <symbol...> | <file::symbol...>",
 		Short: "Structural summary of source files, without bodies",
 		Long: `code prints a compact structure of a source file — without function
 bodies — so you needn't cat the whole file just to see its shape/API
@@ -75,9 +73,11 @@ array with file, symbol and text or error, including available names on misses.
 
 PHP also accepts '$property' and 'Class::$property::get' (quote the $).
 PHP slices require a clean parse of the original source, without recovery.
-Use --lines for PHP slices with source coordinates. For multiple files,
-use file.php::symbol for each selection (implies --lines). Results are
-grouped by file. Unresolved selections give a nonzero exit status while
+Use --lines for PHP and TS/JS/Vue slices with source coordinates.
+For multiple files, use file::symbol for each selection (implies --lines).
+Use Class.method for script members and Class::method for PHP. Vue line
+numbers refer to the original .vue file. Overloads and accessors have
+separate ranges. Results are grouped by file. Unresolved selections give a nonzero exit status while
 successful slices remain visible. With --json, returns an array of ranges
 or per-selection errors. Do not mix this with summary flags.
 
@@ -92,6 +92,8 @@ or per-selection errors. Do not mix this with summary flags.
   sf code --lines src/Task.php start complete
   sf code src/Task.php::Task::complete src/User.php::notify
   sf code frontend/Track.ts FleetTrack.draw calcT    # TS method and function
+  sf code -n frontend/Track.ts FleetTrack.draw calcT
+  sf code frontend/api.js::client.load frontend/Editor.vue::save
   sf code frontend/Editor.vue save                  # inline Vue script binding
   sf code internal/server/server.go --json`,
 		Args:         cliflags.MinArgs(1, "code needs a file; try: sf code <file> [symbol...]"),
@@ -101,16 +103,13 @@ or per-selection errors. Do not mix this with summary flags.
 	cmd.Flags().BoolVar(&api, "api", false, "PHP: effective public API — own + trait + inherited methods (implies --exported)")
 	cmd.Flags().BoolVar(&brief, "brief", false, "names and signatures only — drop field/member/value detail (for multi-file/directory maps)")
 	cmd.Flags().BoolVar(&force, "force", false, "re-emit the full output even if this exact call was answered moments ago (skip the dedup stub)")
-	cmd.Flags().BoolVarP(&lines, "lines", "n", false, "PHP slices: include original path, range and line numbers")
+	cmd.Flags().BoolVarP(&lines, "lines", "n", false, "PHP and TS/JS/Vue slices: include original path, range and line numbers")
 	cliflags.AttachFormatFlags(cmd, &format)
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		opts := Options{Format: format, ExportedOnly: exported, API: api, Brief: brief, Force: force}
-		if err := scriptSelectorHint(args, lines); err != nil {
-			return err
-		}
 		// Inspect every argument before classifying a bare path as the
-		// only file. A later file.php::method is never a symbol in it.
+		// only file. A later file::symbol is never a symbol in it.
 		if lines || slices.ContainsFunc(args, isFileSelector) {
 			var err error
 			opts.Inputs, opts.numbered, err = numberedInputs(args)
@@ -166,35 +165,4 @@ func classifyArgs(args []string) (files, symbols []string, err error) {
 func fileExists(p string) bool {
 	st, err := os.Stat(p)
 	return err == nil && !st.IsDir()
-}
-
-var simpleArg = regexp.MustCompile(`^[[:alnum:]_./][[:alnum:]_./-]*$`)
-
-// Only suggest a runnable replacement when all selectors refer to one file.
-func scriptSelectorHint(args []string, lines bool) error {
-	path, first, qualified := strings.Cut(args[0], "::")
-	if (!lines && !qualified) || !hasSuffixAny(path, scriptExts...) || (qualified && fileExists(args[0])) {
-		return nil
-	}
-	hint := "line numbers (-n) and file::symbol require PHP. For TS/JS/Vue use one file per call: sf code "
-	symbols := args[1:]
-	if qualified {
-		symbols = []string{first}
-		for _, arg := range args[1:] {
-			other, name, ok := strings.Cut(arg, "::")
-			if !ok || other != path {
-				return errors.New(hint + "file.ts first second")
-			}
-			symbols = append(symbols, name)
-		}
-	}
-	if !simpleArg.MatchString(path) || len(symbols) == 0 || len(symbols) > 8 {
-		return errors.New(hint + "file.ts first second")
-	}
-	for _, name := range symbols {
-		if !simpleArg.MatchString(name) || SupportedExt(name) {
-			return errors.New(hint + "file.ts first second")
-		}
-	}
-	return errors.New(hint + path + " " + strings.Join(symbols, " "))
 }

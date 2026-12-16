@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/sofia-ctx/sofia/internal/common/sourcelines"
-	"github.com/sofia-ctx/sofia/pkg/php"
 	"github.com/sofia-ctx/sofia/pkg/toon"
 )
 
@@ -63,7 +62,7 @@ func renderBody(w io.Writer, body *Body, markdown bool) {
 		} else {
 			fmt.Fprintf(w, "# body: %s\n", d.Symbol)
 		}
-		fmt.Fprintln(w, sourcelines.Format(d.File, php.SourceSlice{
+		fmt.Fprintln(w, sourcelines.Format(d.File, sourcelines.Slice{
 			Symbol: d.Symbol, Text: d.Text, StartLine: d.StartLine, EndLine: d.EndLine,
 		}))
 		if markdown {

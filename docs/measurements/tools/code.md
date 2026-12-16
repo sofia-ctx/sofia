@@ -173,6 +173,23 @@ The compact-or-raw invariant, call logging, and slice mode all live in the
 router. Multiple files per call:
 `sf code a.go b.php c.vue` (output order matches argument order).
 
+### Numbered script selections (2026-12-16)
+
+Replayed 11 distinct TypeScript requests that had rejected `-n` or
+`file.ts::symbol` in historical coding sessions. The requests covered
+32 declarations. Verified each range against the source and compared
+the numbered text with the JSON result. With the footer and deduplication
+disabled, the isolated `sf history --tool code --stats` log (filtered to
+these 11 text calls) recorded 12,528 estimated output tokens against
+65,885 for reading the entire input files once per request (5.26x).
+
+For five recent calls, direct numbered output cost 4,923 estimated tokens
+versus 4,324 for the same symbols without coordinates (+13.9%). Use plain
+slices when line numbers are unnecessary. Numbering avoids a failed
+request and a retry when the caller already supplies the numbered syntax.
+These are CLI output estimates. Session costs depend on follow-up calls
+and cache reuse.
+
 ## Boundary of applicability
 
 ### Boundary update (2026-07-03)

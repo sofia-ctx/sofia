@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/sofia-ctx/sofia/internal/common/sourcelines"
 )
 
 // Slice extracts source ranges using lexical delimiters, not type resolution.
@@ -28,7 +30,7 @@ var htmlComment = regexp.MustCompile(`(?s)<!--.*?-->`)
 var scriptSource = regexp.MustCompile(`\bsrc\s*=`)
 var scriptLanguage = regexp.MustCompile(`\blang\s*=\s*["']([^"']+)["']`)
 
-func sliceScripts(src, requested string, vue bool) (string, []string, error) {
+func indexScripts(src string, vue bool) ([]sourceSymbol, error) {
 	ranges := [][2]int{{0, len(src)}}
 	if vue {
 		ranges = nil
@@ -36,10 +38,10 @@ func sliceScripts(src, requested string, vue bool) (string, []string, error) {
 		for _, m := range reScript.FindAllStringSubmatchIndex(masked, -1) {
 			attrs := src[m[2]:m[3]]
 			if scriptSource.MatchString(attrs) {
-				return "", nil, fmt.Errorf("external Vue script: read the referenced source file")
+				return nil, fmt.Errorf("external Vue script: read the referenced source file")
 			}
 			if lang := scriptLanguage.FindStringSubmatch(attrs); lang != nil && lang[1] != "ts" && lang[1] != "js" && lang[1] != "javascript" && lang[1] != "typescript" {
-				return "", nil, fmt.Errorf("unsupported Vue script language %q", lang[1])
+				return nil, fmt.Errorf("unsupported Vue script language %q", lang[1])
 			}
 			ranges = append(ranges, [2]int{m[4], m[5]})
 		}
@@ -49,7 +51,7 @@ func sliceScripts(src, requested string, vue bool) (string, []string, error) {
 		text := src[span[0]:span[1]]
 		tokens, err := lexScript(text)
 		if err != nil {
-			return "", nil, fmt.Errorf("cannot slice script: %w", err)
+			return nil, fmt.Errorf("cannot slice script: %w", err)
 		}
 		index := scriptIndex{src: text, tokens: tokens}
 		index.topLevel()
@@ -60,36 +62,79 @@ func sliceScripts(src, requested string, vue bool) (string, []string, error) {
 			symbols = append(symbols, s)
 		}
 	}
-	var names []string
-	seen := map[string]bool{}
-	var matches []sourceSymbol
-	var exact []sourceSymbol
+	return symbols, nil
+}
+
+func selectSymbols(symbols []sourceSymbol, requested string) ([]sourceSymbol, error) {
+	var matches, exact []sourceSymbol
 	for _, s := range symbols {
-		if !seen[s.qualified] {
-			names = append(names, s.qualified)
-			seen[s.qualified] = true
-		}
-		if requested == s.qualified || requested == s.name {
-			matches = append(matches, s)
-		}
-		if requested == s.qualified {
+		switch requested {
+		case s.qualified:
 			exact = append(exact, s)
+		case s.name:
+			matches = append(matches, s)
 		}
 	}
 	if len(exact) > 0 {
 		matches = exact
 	}
 	if len(matches) == 0 {
-		return "", names, fmt.Errorf("symbol %q not found in inline script declarations", requested)
+		return nil, fmt.Errorf("symbol %q not found in inline script declarations", requested)
+	}
+	for _, s := range matches[1:] {
+		if s.qualified != matches[0].qualified || s.block != matches[0].block {
+			return nil, fmt.Errorf("symbol %q is ambiguous; use Class.member / object.member or read the individual script block", requested)
+		}
+	}
+	return matches, nil
+}
+
+func sliceScripts(src, requested string, vue bool) (string, []string, error) {
+	symbols, err := indexScripts(src, vue)
+	if err != nil {
+		return "", nil, err
+	}
+	var names []string
+	seen := map[string]bool{}
+	for _, s := range symbols {
+		if !seen[s.qualified] {
+			names = append(names, s.qualified)
+			seen[s.qualified] = true
+		}
+	}
+	matches, err := selectSymbols(symbols, requested)
+	if err != nil {
+		return "", names, err
 	}
 	var parts []string
 	for _, s := range matches {
-		if s.qualified != matches[0].qualified || s.block != matches[0].block {
-			return "", names, fmt.Errorf("symbol %q is ambiguous; use Class.member / object.member or read the individual script block", requested)
-		}
 		parts = append(parts, src[s.start:s.end])
 	}
 	return strings.Join(parts, "\n"), names, nil
+}
+
+// SliceMany indexes the file once. Keep disjoint overloads and accessors
+// separate so every reported line corresponds to the original source.
+func SliceMany(raw []byte, requested []string, vue bool) ([]sourcelines.Slice, error) {
+	src := string(raw)
+	symbols, err := indexScripts(src, vue)
+	if err != nil {
+		return nil, err
+	}
+	results := make([]sourcelines.Slice, 0, len(requested))
+	for _, name := range requested {
+		matches, err := selectSymbols(symbols, name)
+		if err != nil {
+			results = append(results, sourcelines.Slice{Symbol: name, Err: err})
+			continue
+		}
+		for _, s := range matches {
+			text := src[s.start:s.end]
+			start := 1 + strings.Count(src[:s.start], "\n")
+			results = append(results, sourcelines.Slice{Symbol: name, Text: text, StartLine: start, EndLine: start + strings.Count(text, "\n")})
+		}
+	}
+	return results, nil
 }
 
 type scriptIndex struct {

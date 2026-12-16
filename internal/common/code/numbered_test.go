@@ -43,7 +43,7 @@ func TestNumberedPHPErrors(t *testing.T) {
 		results[2]["error"] == nil || results[3]["error"] == nil {
 		t.Fatalf("batch: %q, %v", out, err)
 	}
-	for _, args := range [][]string{{"-n", a}, {"--lines", "a.ts", "go"}, {a + "::"}, {a + "::go", b}, {"--lines", a, b + "::go"}, {a + "::go", "--brief"}, {"--lines", "*.php", "f"}} {
+	for _, args := range [][]string{{"-n", a}, {a + "::"}, {a + "::go", b}, {"--lines", a, b + "::go"}, {a + "::go", "--brief"}, {"--lines", "*.php", "f"}} {
 		if out, err := numberedCLI(t, args...); err == nil || out != "" {
 			t.Errorf("%v: %q, %v", args, out, err)
 		}
@@ -83,17 +83,86 @@ func TestCodeRejectsMixedFileAndQualifiedSelections(t *testing.T) {
 	}
 }
 
-func TestCodeScriptSelectorHint(t *testing.T) {
+func TestNumberedScriptExtensions(t *testing.T) {
+	t.Setenv("SOFIA_FOOTER", "off")
 	for _, ext := range scriptExts {
-		p := writeTmp(t, "panel"+ext, "")
-		for _, args := range [][]string{{"-n", p, "open", "close"}, {p + "::open", p + "::close"}} {
-			out, err := numberedCLI(t, args...)
-			if err == nil || out != "" || !strings.Contains(err.Error(), "sf code "+p+" open close") {
-				t.Errorf("%v: %q, %v", args, out, err)
+		t.Run(ext, func(t *testing.T) {
+			src := "function open() {}\r\nfunction close() {\r\n  return true;\r\n}"
+			if ext == ".vue" {
+				src = "<script>" + src + "</script>"
 			}
-		}
+			p := writeTmp(t, "my panel"+ext, src)
+			want := p + ":1-1\n1:function open() {}\n" + p + ":2-4\n2:function close() {\n3:  return true;\n4:}\n"
+			for _, args := range [][]string{{"-n", p, "open", "close"}, {p + "::open", p + "::close"}} {
+				out, err := numberedCLI(t, append(args, "--force")...)
+				if err != nil || out != want {
+					t.Errorf("%v: %q, %v", args, out, err)
+				}
+			}
+		})
 	}
 }
+
+func TestNumberedMixedScriptsAndPHP(t *testing.T) {
+	ts := writeTmp(t, "ui.ts", "class A { draw() {} }\nclass B { draw() {} }\nconst loader = {js() {}}")
+	js := writeTmp(t, "api.js", "const api = {\n  load() { return 1; }\n}")
+	vue := writeTmp(t, "page.vue", "<template>поля</template>\r\n<script>function helper() {}</script>\r\n<script setup lang=\"ts\">\r\n/** Save */\r\nconst save = () => {\r\n  helper();\r\n};\r\n</script>")
+	php := writeTmp(t, "a.php", "<?php class A {function run() {}}")
+	out, err := numberedCLI(t, "--json", ts+"::draw", js+"::api.load", ts+"::B.draw", php+"::A::run", vue+"::save", vue+"::helper", ts+"::absent")
+	var got []struct {
+		File, Symbol, Text, Error string
+		Start                     int `json:"start_line"`
+		End                       int `json:"end_line"`
+	}
+	if err == nil || json.Unmarshal([]byte(out), &got) != nil || len(got) != 7 {
+		t.Fatalf("batch: %v %s", err, out)
+	}
+	if !strings.Contains(got[0].Error, "ambiguous") || got[0].Text != "" || got[2].Symbol != "absent" || got[2].Error == "" {
+		t.Fatalf("errors: %s", out)
+	}
+	for _, q := range []struct {
+		i, start, end      int
+		file, symbol, text string
+	}{
+		{1, 2, 2, ts, "B.draw", "draw() {}"},
+		{3, 2, 2, js, "api.load", "  load() { return 1; }"},
+		{4, 1, 1, php, "A::run", "function run() {}"},
+		{5, 4, 7, vue, "save", "/** Save */\r\nconst save = () => {\r\n  helper();\r\n};"},
+		{6, 2, 2, vue, "helper", "function helper() {}"},
+	} {
+		v := got[q.i]
+		if v.File != q.file || v.Symbol != q.symbol || v.Text != q.text || v.Start != q.start || v.End != q.end || v.Error != "" {
+			t.Errorf("%+v: %+v", q, v)
+		}
+	}
+	if out, err = numberedCLI(t, "--lines", ts, "loader.js"); err != nil || !strings.Contains(out, "3:js() {}") {
+		t.Fatalf("member: %q %v", out, err)
+	}
+}
+
+func TestNumberedScriptDisjointRanges(t *testing.T) {
+	t.Setenv("SOFIA_FOOTER", "off")
+	p := writeTmp(t, "values.ts", "class A {\n get v(){return 1;}\n other(){}\n set v(x){}\n}\nfunction run(x: number): void;\n\nfunction run(x: number) {}")
+	want := p + ":2-2\n2: get v(){return 1;}\n" + p + ":4-4\n4: set v(x){}\n" + p + ":6-6\n6:function run(x: number): void;\n" + p + ":8-8\n8:function run(x: number) {}\n"
+	if out, err := numberedCLI(t, "-n", p, "A.v", "run"); err != nil || out != want {
+		t.Fatalf("%v: %q", err, out)
+	}
+}
+
+func TestNumberedScriptRejectsInvalidInput(t *testing.T) {
+	p := writeTmp(t, "a.ts", "function yes() {}")
+	bad := writeTmp(t, "bad.vue", "<script src='external.js'></script>")
+	for _, args := range [][]string{{"-n", p}, {p + "::"}, {p + "::yes", "other"}, {p + "::yes", "--api"}, {p + "::yes", "--brief"}, {p + "::yes", "--exported"}, {"-n", "*.ts", "yes"}, {"-n", p, bad}, {"-n", p, p + "::yes"}, {"-n", "a.go", "f"}} {
+		if out, err := numberedCLI(t, args...); err == nil || out != "" {
+			t.Errorf("%v: %q %v", args, out, err)
+		}
+	}
+	out, err := numberedCLI(t, bad+"::no", p+"::yes")
+	if err == nil || !strings.Contains(err.Error(), "external Vue") || !strings.Contains(out, "1:function yes() {}") {
+		t.Fatalf("partial: %v %q", err, out)
+	}
+}
+
 func TestCodeMissingSliceFile(t *testing.T) {
 	_, err := numberedCLI(t, "absent.php", "read")
 	if err == nil || !strings.Contains(err.Error(), "absent.php") || strings.Contains(err.Error(), "supports Go") {
