@@ -1,6 +1,7 @@
 package code
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -27,20 +28,20 @@ func isFileSelector(arg string) bool {
 	return ok
 }
 
-// numberedInputs accepts either --lines a.php f g or a.php::f b.php::B::g.
+// In a batch, a nil group requests the ordinary file summary.
 // Group by file in first-seen order so each original file is parsed once.
-func numberedInputs(args []string) ([]string, map[string][]string, error) {
-	const usage = "use sf code -n file.ts first second or qualify every file: sf code a.php::first b.php::second panel.vue::save"
+func numberedInputs(args []string, batch bool) ([]string, map[string][]string, error) {
+	const usage = "use sf code -n file.ts first second or use one mode per file: sf code a.php::first b.php::second panel.vue"
 	var files []string
 	groups := make(map[string][]string)
-	if !isFileSelector(args[0]) {
+	if !batch {
 		if !supportsLines(args[0]) || len(args) < 2 {
 			return nil, nil, errors.New(usage)
 		}
 		for _, name := range args[1:] {
 			// A script member such as loader.js can look like a file name.
 			phpPath := strings.HasSuffix(args[0], ".php") && strings.HasSuffix(name, ".php")
-			if name == "" || isFileSelector(name) || phpPath || (SupportedExt(name) && fileExists(name)) {
+			if name == "" || phpPath || (SupportedExt(name) && fileExists(name)) {
 				return nil, nil, errors.New(usage)
 			}
 		}
@@ -49,13 +50,26 @@ func numberedInputs(args []string) ([]string, map[string][]string, error) {
 	}
 	for _, arg := range args {
 		path, name, qualified := splitSelector(arg)
-		if !qualified || name == "" {
+		if !qualified {
+			if !SupportedExt(arg) || looksExpandable(arg) {
+				return nil, nil, errors.New(usage)
+			}
+			path = arg
+		} else if name == "" {
 			return nil, nil, errors.New(usage)
 		}
-		if _, ok := groups[path]; !ok {
+		names, seen := groups[path]
+		wasSelector := len(names) > 0
+		if seen && wasSelector != qualified {
+			return nil, nil, errors.New(usage)
+		}
+		if !seen {
 			files = append(files, path)
 		}
-		groups[path] = append(groups[path], name)
+		if qualified {
+			names = append(names, name)
+		}
+		groups[path] = names
 	}
 	if len(files) > maxExpandedFiles {
 		return nil, nil, fmt.Errorf("sf code: too many files (limit %d)", maxExpandedFiles)
@@ -66,8 +80,10 @@ func numberedInputs(args []string) ([]string, map[string][]string, error) {
 type excerpt struct {
 	File string `json:"file"`
 	*sourcelines.Slice
-	Symbol string `json:"symbol"`
-	Error  string `json:"error,omitempty"`
+	Symbol      string          `json:"symbol,omitempty"`
+	Summary     json.RawMessage `json:"summary,omitempty"`
+	summaryText string
+	Error       string `json:"error,omitempty"`
 }
 
 func numberedSlices(path string, raw []byte, symbols []string) ([]sourcelines.Slice, error) {
@@ -92,7 +108,24 @@ func runNumbered(w io.Writer, opts Options) (int, int64, error) {
 	var failures []error
 	var rawTok int64
 	found := 0
+	below := rawBelow()
 	for _, path := range opts.Inputs {
+		if len(opts.numbered[path]) == 0 {
+			block := renderOne(path, opts.Format, false, false, false, below)
+			rawTok += block.rawTok
+			item := excerpt{File: path}
+			switch {
+			case block.err != nil:
+				failures = append(failures, block.err)
+				item.Error = block.err.Error()
+			case opts.Format == "json":
+				item.Summary = block.out
+			default:
+				item.summaryText = ensureNL(string(block.out))
+			}
+			results = append(results, item)
+			continue
+		}
 		raw, err := os.ReadFile(path)
 		var slices []sourcelines.Slice
 		if err == nil {
@@ -123,8 +156,12 @@ func runNumbered(w io.Writer, opts Options) (int, int64, error) {
 		}
 	} else {
 		for _, r := range results {
+			text := r.summaryText
 			if r.Slice != nil {
-				if _, err := fmt.Fprintln(w, sourcelines.Format(r.File, *r.Slice)); err != nil {
+				text = sourcelines.Format(r.File, *r.Slice) + "\n"
+			}
+			if text != "" {
+				if _, err := io.WriteString(w, text); err != nil {
 					return found, rawTok, err
 				}
 			}

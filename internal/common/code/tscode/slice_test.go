@@ -103,3 +103,22 @@ func TestSliceRejectsIncompleteAndUnsupportedSyntax(t *testing.T) {
 		t.Fatal("external script accepted")
 	}
 }
+
+func TestWrongMemberOwnerHint(t *testing.T) {
+	for _, tc := range []struct{ src, want string }{
+		{"class Panel { draw() {} }", "Panel.draw"},
+		{"class Panel { get draw() {} set draw(v) {} }", "Panel.draw"},
+		{"const api = { draw() {} }", "api.draw"},
+		{"class A { draw() {} } class B { draw() {} }", ""},
+		{"function draw() {}", ""},
+	} {
+		body, _, err := Slice([]byte(tc.src), "View.draw")
+		if err == nil || body != "" || strings.Contains(err.Error(), "Did you mean") != (tc.want != "") || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %q %v", tc.src, body, err)
+		}
+	}
+	_, _, err := SliceVue([]byte("<script>class A { draw() {} }</script><script setup>class A { draw() {} }</script>"), "View.draw")
+	if err == nil || strings.Contains(err.Error(), "Did you mean") {
+		t.Fatal(err)
+	}
+}

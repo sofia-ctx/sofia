@@ -109,6 +109,9 @@ func Run(opts Options, w io.Writer) error {
 		args = append(args, opts.Inputs...)
 	} else {
 		for _, path := range opts.Inputs {
+			if len(opts.numbered[path]) == 0 {
+				args = append(args, path)
+			}
 			for _, name := range opts.numbered[path] {
 				args = append(args, path+"::"+name)
 			}
@@ -230,6 +233,9 @@ func keyParts(opts Options) []string {
 		parts = append(parts, "sym="+s)
 	}
 	for fileIndex, p := range opts.Inputs {
+		if opts.numbered != nil && len(opts.numbered[p]) == 0 {
+			parts = append(parts, fmt.Sprintf("summary=%d:%d", fileIndex, rawBelow()))
+		}
 		for i, name := range opts.numbered[p] {
 			parts = append(parts, fmt.Sprintf("lines=%d:%s:%d:%s", fileIndex, p, i, name))
 		}

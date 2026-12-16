@@ -74,12 +74,14 @@ array with file, symbol and text or error, including available names on misses.
 PHP also accepts '$property' and 'Class::$property::get' (quote the $).
 PHP slices require a clean parse of the original source, without recovery.
 Use --lines for PHP and TS/JS/Vue slices with source coordinates.
-For multiple files, use file::symbol for each selection (implies --lines).
+Each file::symbol selects a numbered excerpt. A separate bare file in the
+same call requests its usual summary. Use one mode per path. For example,
+sf code Panel.ts client.js::api.load shows Panel.ts and the load method.
 Use Class.method for script members and Class::method for PHP. Vue line
 numbers refer to the original .vue file. Overloads and accessors have
 separate ranges. Results are grouped by file. Unresolved selections give a nonzero exit status while
 successful slices remain visible. With --json, returns an array of ranges
-or per-selection errors. Do not mix this with summary flags.
+or per-selection errors, with {file, summary} for bare paths. Summary flags are unavailable.
 
   sf code internal/server/server.go
   sf code frontend/src/api/types.ts frontend/src/router/index.ts   # several at once
@@ -110,9 +112,10 @@ or per-selection errors. Do not mix this with summary flags.
 		opts := Options{Format: format, ExportedOnly: exported, API: api, Brief: brief, Force: force}
 		// Inspect every argument before classifying a bare path as the
 		// only file. A later file::symbol is never a symbol in it.
-		if lines || slices.ContainsFunc(args, isFileSelector) {
+		batch := slices.ContainsFunc(args, isFileSelector)
+		if lines || batch {
 			var err error
-			opts.Inputs, opts.numbered, err = numberedInputs(args)
+			opts.Inputs, opts.numbered, err = numberedInputs(args, batch)
 			if err != nil {
 				return err
 			}

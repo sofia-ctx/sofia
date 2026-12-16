@@ -43,7 +43,7 @@ func TestNumberedPHPErrors(t *testing.T) {
 		results[2]["error"] == nil || results[3]["error"] == nil {
 		t.Fatalf("batch: %q, %v", out, err)
 	}
-	for _, args := range [][]string{{"-n", a}, {a + "::"}, {a + "::go", b}, {"--lines", a, b + "::go"}, {a + "::go", "--brief"}, {"--lines", "*.php", "f"}} {
+	for _, args := range [][]string{{"-n", a}, {a + "::"}, {a + "::go", "--brief"}, {"--lines", "*.php", "f"}} {
 		if out, err := numberedCLI(t, args...); err == nil || out != "" {
 			t.Errorf("%v: %q, %v", args, out, err)
 		}
@@ -62,15 +62,15 @@ func TestNumberedDedup(t *testing.T) {
 	}
 }
 
-func TestCodeRejectsMixedFileAndQualifiedSelections(t *testing.T) {
+func TestCodeRejectsAmbiguousSelections(t *testing.T) {
 	a := writeTmp(t, "a.php", "<?php function first() {}")
 	b := writeTmp(t, "b.php", "<?php class B { function second() {} }")
 	for _, args := range [][]string{
-		{a, b + "::second"},
 		{a, "first", b + "::B::second"},
-		{b + "::second", a},
-		{"--lines", a, b + "::second"},
-		{"missing.php", b + "::second"},
+		{b + "::second", b},
+		{a, a + "::first"},
+		{"*.ts", b + "::second"},
+		{a, b + "::"},
 	} {
 		out, err := numberedCLI(t, args...)
 		if out != "" || err == nil || !strings.Contains(err.Error(), "a.php::first b.php::second") {
@@ -176,6 +176,58 @@ func TestCodeSliceJSONOperators(t *testing.T) {
 		out, err := numberedCLI(t, append(args, "--force")...)
 		if err != nil || !json.Valid([]byte(out)) || !strings.Contains(out, "$obj->age <= 3 && $obj->count > 0") {
 			t.Fatalf("%v: %q, %v", args, out, err)
+		}
+	}
+}
+
+func TestMixedSummaryAndNumberedSelection(t *testing.T) {
+	t.Setenv("SOFIA_FOOTER", "off")
+	t.Setenv("SOFIA_CODE_RAW_BELOW", "8192")
+	a := writeTmp(t, "some file.ts", "export const x = 1")
+	b := writeTmp(t, "b.php", "<?php class B { function run() {} function more() {} }")
+	c := writeTmp(t, "c.js", "function first() {}")
+	for _, prefix := range [][]string{{}, {"-n"}} {
+		args := append(prefix, "--force", a, b+"::run", c+"::first", b+"::more")
+		out, err := numberedCLI(t, args...)
+		summary, _ := numberedCLI(t, "--force", a)
+		body, _ := numberedCLI(t, "--force", b+"::run", b+"::more", c+"::first")
+		if err != nil || out != summary+"\n"+body {
+			t.Fatalf("%v: %q, %v", args, out, err)
+		}
+	}
+	out, err := numberedCLI(t, "--force", "--json", b+"::run", a, c+"::missing", a+".ts")
+	var rows []struct {
+		File, Symbol, Error, Text string
+		Summary                   rawFile
+	}
+	if err == nil || json.Unmarshal([]byte(out), &rows) != nil || len(rows) != 4 ||
+		rows[0].Symbol != "run" || rows[0].Text != "function run() {}" ||
+		rows[1].File != a || !rows[1].Summary.Raw || rows[1].Summary.Content != "export const x = 1" ||
+		rows[2].Error == "" || rows[3].Error == "" || rows[3].File != a+".ts" {
+		t.Fatalf("mixed JSON: %s %v", out, err)
+	}
+	out, err = numberedCLI(t, "--force", a+".ts", b+"::run")
+	if err == nil || !strings.Contains(out, "1:function run() {}") || !strings.Contains(err.Error(), a+".ts") {
+		t.Fatalf("missing file: %q %v", out, err)
+	}
+}
+
+func TestNumberedScriptSuggestsCorrectOwner(t *testing.T) {
+	file := writeTmp(t, "view.vue", "<script>class ActualView { show() {} }</script>")
+	out, err := numberedCLI(t, "--json", file+"::View.show")
+	if err == nil || !strings.Contains(err.Error(), "ActualView.show") || !strings.Contains(out, "ActualView.show") || strings.Contains(out, "show() {}") {
+		t.Fatal(out, err)
+	}
+}
+
+func TestMixedSummaryDedup(t *testing.T) {
+	dedupEnv(t, "mixed")
+	a := writeTmp(t, "a.ts", "export function go() {}")
+	b := writeTmp(t, "b.php", "<?php function run() {}")
+	for _, args := range [][]string{{b + "::run"}, {a, b + "::run"}, {b + "::run", a}} {
+		out, err := numberedCLI(t, args...)
+		if err != nil || !strings.Contains(out, "1:function run() {}") || (len(args) > 1 && !strings.Contains(out, "export function go")) {
+			t.Fatalf("%v: %s %v", args, out, err)
 		}
 	}
 }

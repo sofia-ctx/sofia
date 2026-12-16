@@ -65,6 +65,26 @@ func indexScripts(src string, vue bool) ([]sourceSymbol, error) {
 	return symbols, nil
 }
 
+// Only suggest a qualified member that can actually be selected. Overloads
+// and accessors in the same script block share one selector.
+func memberHint(symbols []sourceSymbol, requested string) string {
+	owner, member, ok := strings.Cut(requested, ".")
+	if !ok || owner == "" || member == "" {
+		return ""
+	}
+	var candidate sourceSymbol
+	for _, s := range symbols {
+		if s.name != member || s.qualified == s.name {
+			continue
+		}
+		if candidate.qualified != "" && (candidate.qualified != s.qualified || candidate.block != s.block) {
+			return ""
+		}
+		candidate = s
+	}
+	return candidate.qualified
+}
+
 func selectSymbols(symbols []sourceSymbol, requested string) ([]sourceSymbol, error) {
 	var matches, exact []sourceSymbol
 	for _, s := range symbols {
@@ -79,6 +99,9 @@ func selectSymbols(symbols []sourceSymbol, requested string) ([]sourceSymbol, er
 		matches = exact
 	}
 	if len(matches) == 0 {
+		if hint := memberHint(symbols, requested); hint != "" {
+			return nil, fmt.Errorf("symbol %q not found in inline script declarations. Did you mean %q?", requested, hint)
+		}
 		return nil, fmt.Errorf("symbol %q not found in inline script declarations", requested)
 	}
 	for _, s := range matches[1:] {
