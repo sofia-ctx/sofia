@@ -73,7 +73,11 @@ array with file, symbol and text or error, including available names on misses.
 
 PHP also accepts '$property' and 'Class::$property::get' (quote the $).
 PHP slices require a clean parse of the original source, without recovery.
-Use --lines for PHP and TS/JS/Vue slices with source coordinates.
+Use --lines for PHP and TS/JS/Vue source coordinates. With a single
+path and no symbol, show numbered source for small files or an index
+of selectable declarations for large files. If the index is unavailable
+or more expensive, show numbered source. In a batch, the first path
+may take positional names before the first file::symbol selector.
 Each file::symbol selects a numbered excerpt. A separate bare file in the
 same call requests its usual summary. Use one mode per path. For example,
 sf code Panel.ts client.js::api.load shows Panel.ts and the load method.
@@ -91,7 +95,9 @@ or per-selection errors, with {file, summary} for bare paths. Summary flags are 
   sf code internal/server/server.go Server.Routes   # slice one method
   sf code internal/cc/cc.go Parse ingestEntry        # slice several symbols at once
   sf code src/Sales/Entity/Task.php complete         # slice one PHP method
+  sf code -n src/Task.php
   sf code --lines src/Task.php start complete
+  sf code src/Task.php start complete src/User.php::notify
   sf code src/Task.php::Task::complete src/User.php::notify
   sf code frontend/Track.ts FleetTrack.draw calcT    # TS method and function
   sf code -n frontend/Track.ts FleetTrack.draw calcT
@@ -105,7 +111,7 @@ or per-selection errors, with {file, summary} for bare paths. Summary flags are 
 	cmd.Flags().BoolVar(&api, "api", false, "PHP: effective public API — own + trait + inherited methods (implies --exported)")
 	cmd.Flags().BoolVar(&brief, "brief", false, "names and signatures only — drop field/member/value detail (for multi-file/directory maps)")
 	cmd.Flags().BoolVar(&force, "force", false, "re-emit the full output even if this exact call was answered moments ago (skip the dedup stub)")
-	cmd.Flags().BoolVarP(&lines, "lines", "n", false, "PHP and TS/JS/Vue slices: include original path, range and line numbers")
+	cmd.Flags().BoolVarP(&lines, "lines", "n", false, "PHP and TS/JS/Vue: numbered overview or selected source ranges")
 	cliflags.AttachFormatFlags(cmd, &format)
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {

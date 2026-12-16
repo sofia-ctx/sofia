@@ -43,7 +43,7 @@ func TestNumberedPHPErrors(t *testing.T) {
 		results[2]["error"] == nil || results[3]["error"] == nil {
 		t.Fatalf("batch: %q, %v", out, err)
 	}
-	for _, args := range [][]string{{"-n", a}, {a + "::"}, {a + "::go", "--brief"}, {"--lines", "*.php", "f"}} {
+	for _, args := range [][]string{{"-n", a, "--brief"}, {a + "::"}, {a + "::go", "--brief"}, {"--lines", "*.php", "f"}} {
 		if out, err := numberedCLI(t, args...); err == nil || out != "" {
 			t.Errorf("%v: %q, %v", args, out, err)
 		}
@@ -66,7 +66,8 @@ func TestCodeRejectsAmbiguousSelections(t *testing.T) {
 	a := writeTmp(t, "a.php", "<?php function first() {}")
 	b := writeTmp(t, "b.php", "<?php class B { function second() {} }")
 	for _, args := range [][]string{
-		{a, "first", b + "::B::second"},
+		{a, "first", b + "::B::second", "other"},
+		{a, "first", "missing.php", b + "::second"},
 		{b + "::second", b},
 		{a, a + "::first"},
 		{"*.ts", b + "::second"},
@@ -152,7 +153,7 @@ func TestNumberedScriptDisjointRanges(t *testing.T) {
 func TestNumberedScriptRejectsInvalidInput(t *testing.T) {
 	p := writeTmp(t, "a.ts", "function yes() {}")
 	bad := writeTmp(t, "bad.vue", "<script src='external.js'></script>")
-	for _, args := range [][]string{{"-n", p}, {p + "::"}, {p + "::yes", "other"}, {p + "::yes", "--api"}, {p + "::yes", "--brief"}, {p + "::yes", "--exported"}, {"-n", "*.ts", "yes"}, {"-n", p, bad}, {"-n", p, p + "::yes"}, {"-n", "a.go", "f"}} {
+	for _, args := range [][]string{{"-n", p, "--api"}, {p + "::"}, {p + "::yes", "other"}, {p + "::yes", "--api"}, {p + "::yes", "--brief"}, {p + "::yes", "--exported"}, {"-n", "*.ts", "yes"}, {"-n", p, bad}, {"-n", p, p + "::yes"}, {"-n", "a.go", "f"}} {
 		if out, err := numberedCLI(t, args...); err == nil || out != "" {
 			t.Errorf("%v: %q %v", args, out, err)
 		}
@@ -229,5 +230,93 @@ func TestMixedSummaryDedup(t *testing.T) {
 		if err != nil || !strings.Contains(out, "1:function run() {}") || (len(args) > 1 && !strings.Contains(out, "export function go")) {
 			t.Fatalf("%v: %s %v", args, out, err)
 		}
+	}
+}
+
+func TestNumberedOverview(t *testing.T) {
+	t.Setenv("SOFIA_FOOTER", "off")
+	t.Setenv("SOFIA_CODE_RAW_BELOW", "8192")
+	for _, ext := range []string{".ts", ".js", ".php", ".vue"} {
+		path := writeTmp(t, "panel"+ext, "one\r\n\r\nthree\r\n")
+		out, err := numberedCLI(t, "-n", path)
+		if err != nil || out != path+":1-3\n1:one\n2:\n3:three\n" {
+			t.Errorf("%s: %q, %v", ext, out, err)
+		}
+		out, err = numberedCLI(t, "-n", "--json", path)
+		var rows []struct {
+			Summary struct {
+				Raw     bool
+				Content string
+				End     int `json:"end_line"`
+			}
+		}
+		if err != nil || json.Unmarshal([]byte(out), &rows) != nil || len(rows) != 1 || !rows[0].Summary.Raw || rows[0].Summary.End != 3 || rows[0].Summary.Content != "one\r\n\r\nthree\r\n" {
+			t.Errorf("raw: %s, %v", out, err)
+		}
+	}
+	for _, args := range [][]string{{"-n", "absent.php"}, {"-n", "*.php"}, {"-n", "file.twig"}} {
+		if out, err := numberedCLI(t, args...); err == nil || out != "" {
+			t.Errorf("%v: %q %v", args, out, err)
+		}
+	}
+}
+
+func TestNumberedOverviewIndex(t *testing.T) {
+	t.Setenv("SOFIA_CODE_RAW_BELOW", "0")
+	for _, tt := range []struct{ ext, src, want string }{
+		{".php", "<?php\nclass A {\n function go(){\n // hidden\n }\n}", "3-5:A::go"},
+		{".vue", "<template/>\n<script>\nfunction go(){\n // hidden\n }\n</script>", "3-5:go"},
+		{".ts", "class A {\n go(){\n // hidden\n }\n}", "2-4:A.go"},
+		{".js", "const a = {\n go(){\n // hidden\n }\n}", "2-4:a.go"},
+	} {
+		path := writeTmp(t, "demo"+tt.ext, tt.src+strings.Repeat(" ", 8192))
+		out, err := numberedCLI(t, "--lines", path)
+		if err != nil || !strings.Contains(out, tt.want) || strings.Contains(out, "hidden") {
+			t.Errorf("index %s: %.180s %v", tt.ext, out, err)
+		}
+		out, err = numberedCLI(t, "-n", "--json", path)
+		if err != nil || !json.Valid([]byte(out)) || !strings.Contains(out, `"declarations":[`) || strings.Contains(out, "hidden") {
+			t.Errorf("json %s: %.180s %v", tt.ext, out, err)
+		}
+	}
+}
+
+func TestNumberedLeadingSymbols(t *testing.T) {
+	a := writeTmp(t, "a.php", "<?php class A {function go(){} function end(){}}")
+	b := writeTmp(t, "b.ts", "export function run(){}")
+	for _, flag := range []string{"--force", "--json"} {
+		want, err := numberedCLI(t, flag, a+"::A::go", a+"::end", b+"::run")
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := numberedCLI(t, flag, "-n", a, "A::go", "end", b+"::run")
+		if err != nil || out != want {
+			t.Errorf("mixed %q %v, want %q", out, err, want)
+		}
+	}
+	out, err := numberedCLI(t, a, "unknown", b+"::run")
+	if err == nil || !strings.Contains(out, "function run") || strings.Contains(out, "function go") || !strings.Contains(err.Error(), "unknown") {
+		t.Fatal(out, err)
+	}
+}
+
+func TestOverviewFallbackAndNoSyntheticLines(t *testing.T) {
+	t.Setenv("SOFIA_CODE_RAW_BELOW", "0")
+	t.Setenv("SOFIA_FOOTER", "off")
+	for _, tt := range []struct{ name, src, want string }{
+		{"empty.php", "", ": empty file\n"},
+		{"newlines.ts", "\n\n", ":1-2\n1:\n2:\n"},
+		{"bad.php", "<?php function broken( {", ":1-1\n1:<?php function broken( {\n"},
+		{"plain.vue", "<template/>", ":1-1\n1:<template/>\n"},
+	} {
+		path := writeTmp(t, tt.name, tt.src)
+		out, err := numberedCLI(t, "-n", path)
+		if err != nil || out != path+tt.want {
+			t.Errorf("%s: %q, %v", tt.name, out, err)
+		}
+	}
+	out, err := numberedCLI(t, "-n", "--json", "absent.php")
+	if err == nil || !json.Valid([]byte(out)) || !strings.Contains(out, `"error"`) {
+		t.Fatal(out, err)
 	}
 }

@@ -3,6 +3,7 @@ package tscode
 import (
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/sofia-ctx/sofia/internal/common/sourcelines"
@@ -668,4 +669,25 @@ func (l *scriptLexer) template() error {
 		}
 	}
 	return fmt.Errorf("unclosed template string")
+}
+
+// Outline lists script declarations in the coordinates of the original file.
+func Outline(raw []byte, vue bool) ([]sourcelines.Slice, error) {
+	src := string(raw)
+	symbols, err := indexScripts(src, vue)
+	if err != nil || len(symbols) == 0 {
+		return nil, err
+	}
+	var breaks []int
+	for offset, c := range src {
+		if c == '\n' {
+			breaks = append(breaks, offset)
+		}
+	}
+	line := func(offset int) int { return sort.SearchInts(breaks, offset) + 1 }
+	result := make([]sourcelines.Slice, 0, len(symbols))
+	for _, s := range symbols {
+		result = append(result, sourcelines.Slice{Symbol: s.qualified, StartLine: line(s.start), EndLine: line(s.end - 1)})
+	}
+	return result, nil
 }

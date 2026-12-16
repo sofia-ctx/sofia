@@ -35,7 +35,7 @@ func numberedInputs(args []string, batch bool) ([]string, map[string][]string, e
 	var files []string
 	groups := make(map[string][]string)
 	if !batch {
-		if !supportsLines(args[0]) || len(args) < 2 {
+		if !supportsLines(args[0]) {
 			return nil, nil, errors.New(usage)
 		}
 		for _, name := range args[1:] {
@@ -47,6 +47,28 @@ func numberedInputs(args []string, batch bool) ([]string, map[string][]string, e
 		}
 		groups[args[0]] = args[1:]
 		return args[:1], groups, nil
+	}
+	// A leading file can have positional symbols before the first
+	// qualified selector. After that boundary every selection is explicit.
+	if supportsLines(args[0]) && !isFileSelector(args[0]) {
+		end := 1
+		for end < len(args) && !isFileSelector(args[end]) {
+			if SupportedExt(args[end]) || fileExists(args[end]) {
+				break
+			}
+			if args[end] == "" || strings.ContainsAny(args[end], "/\\") {
+				return nil, nil, errors.New(usage)
+			}
+			end++
+		}
+		if end > 1 {
+			if end == len(args) || !isFileSelector(args[end]) {
+				return nil, nil, errors.New(usage)
+			}
+			files = append(files, args[0])
+			groups[args[0]] = args[1:end:end]
+			args = args[end:]
+		}
 	}
 	for _, arg := range args {
 		path, name, qualified := splitSelector(arg)
@@ -104,6 +126,9 @@ func numberedSlices(path string, raw []byte, symbols []string) ([]sourcelines.Sl
 // Coordinates are part of the requested answer. A raw fallback would lose
 // them, and could hide an unresolved selector behind an unrelated full file.
 func runNumbered(w io.Writer, opts Options) (int, int64, error) {
+	if len(opts.Inputs) == 1 && len(opts.numbered[opts.Inputs[0]]) == 0 {
+		return runOverview(w, opts.Inputs[0], opts.Format)
+	}
 	var results []excerpt
 	var failures []error
 	var rawTok int64

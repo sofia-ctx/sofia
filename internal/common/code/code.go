@@ -110,6 +110,9 @@ func Run(opts Options, w io.Writer) error {
 	} else {
 		for _, path := range opts.Inputs {
 			if len(opts.numbered[path]) == 0 {
+				if len(opts.Inputs) == 1 {
+					args = append(args, "--lines")
+				}
 				args = append(args, path)
 			}
 			for _, name := range opts.numbered[path] {

@@ -194,3 +194,18 @@ func newSourceSlice(src []byte, symbol string, n ast.Node) SourceSlice {
 		EndLine:   n.EndLine(),
 	}
 }
+
+// Outline lists selectable declarations with their inclusive source lines.
+// Unlike SliceMany it does not copy the source of each nested declaration.
+func Outline(src []byte) ([]SourceSlice, error) {
+	var result []SourceSlice
+	err := walkSliceSymbols(src, func(_, qualified string, n ast.Node) {
+		if validSlicePosition(src, n) {
+			result = append(result, SourceSlice{Symbol: qualified, StartLine: n.StartLine(), EndLine: n.EndLine()})
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
