@@ -85,7 +85,7 @@ No PHP, Git, network, deployment or Composer commands are executed.`, SilenceUsa
 		if err != nil {
 			return err
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		p, err := phpmove.Decode(f)
 		if err != nil {
 			return err

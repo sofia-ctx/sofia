@@ -348,9 +348,10 @@ func (r *relocator) imports(statement ast.Node, nodes []ast.Node, typ int, prefi
 	var declarations []string
 	for _, item := range items {
 		keyword := "use "
-		if item.kind == ast.StmtUseTypeFunction {
+		switch item.kind {
+		case ast.StmtUseTypeFunction:
 			keyword += "function "
-		} else if item.kind == ast.StmtUseTypeConstant {
+		case ast.StmtUseTypeConstant:
 			keyword += "const "
 		}
 		declaration := keyword + item.target

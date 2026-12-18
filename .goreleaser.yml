@@ -4,7 +4,7 @@ project_name: sf
 
 before:
   hooks:
-    - go mod tidy
+    - go mod tidy -diff
 
 builds:
   - id: sf

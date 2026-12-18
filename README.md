@@ -40,6 +40,8 @@ Then, in a project: `sf init` wires the agent (AGENTS.md block, skill, hook,
 MCP; `sf init --corporate` writes only the AGENTS.md block for locked-down
 seats), and `sf doctor` checks the install.
 
+For authenticated checksum verification, see [verifying a release](docs/release-verification.md).
+
 ## Requirements
 
 - Linux/macOS (Windows via `go install`), shell — Fish or Bash (for completion)

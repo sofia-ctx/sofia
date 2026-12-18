@@ -28,7 +28,7 @@ func TestRejectCrossFilesystemBeforeSourceWrites(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer r.Close()
+	defer func() { _ = r.Close() }()
 	p := &Plan{Changes: []Change{{From: strings.TrimPrefix(name, "/"), To: "dev/shm/new-parent/file.php"}}}
 	if err := validateFilesystem(r, p, "."); err == nil || !strings.Contains(err.Error(), "cross-filesystem") {
 		t.Fatal(err)
