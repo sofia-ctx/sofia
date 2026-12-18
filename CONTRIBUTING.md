@@ -62,7 +62,13 @@ unfinished work.
 make                # no target: self-documented help
 make build           # every binary into bin/**
 make check           # go vet + golangci-lint + go test (the pre-commit gate)
+make verify          # full fresh-clone verification (requires golangci-lint)
 ```
+
+CI uses Go 1.26.12 and the pinned golangci-lint version. `make verify` checks
+module integrity, compilation, formatting, lint, tests and reachable Go
+vulnerabilities using govulncheck. The optional pre-commit configuration runs
+the formatting check on staged Go changes (`pre-commit install`).
 
 Before committing:
 
@@ -77,7 +83,7 @@ Before committing:
   trap (a stale `bin/sf` still on `$PATH`).
 
 CI runs the same gate (`go build`, `GOOS=windows go build`, `go test ./...`,
-`gofmt -l`, and golangci-lint) on every pull request; a build that fails
+`gofmt -l`, govulncheck and golangci-lint) on every pull request; a build that fails
 locally will fail there too.
 
 Smoke-test a new tool against a real project, not just its unit tests —

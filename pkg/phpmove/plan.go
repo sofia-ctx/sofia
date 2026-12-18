@@ -98,7 +98,7 @@ func BuildExcluding(root, from, to string, skip []string) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer r.Close()
+	defer func() { _ = r.Close() }()
 	return build(r, abs, from, to, skip)
 }
 
@@ -388,7 +388,7 @@ func readBounded(r *os.Root, name string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil {
 		return nil, err
@@ -509,7 +509,8 @@ func classForPath(name string, mappings []mapping) (string, error) {
 			return "", fmt.Errorf("invalid PSR-4 class name %s", match)
 		}
 		for i, b := range []byte(part) {
-			if !(b == '_' || b >= 128 || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || i > 0 && b >= '0' && b <= '9') {
+			valid := b == '_' || b >= 128 || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || i > 0 && b >= '0' && b <= '9'
+			if !valid {
 				return "", fmt.Errorf("invalid PSR-4 class name %s", match)
 			}
 		}

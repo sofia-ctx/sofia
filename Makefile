@@ -1,10 +1,11 @@
-.PHONY: help build test tidy fmt vet lint check clean install uninstall completions update
+.PHONY: help build test tidy fmt fmt-check vet lint vuln check verify clean install uninstall completions update
 
 # Where `make install` links the sf binary; must be on $PATH.
 BINDIR ?= $(HOME)/.local/bin
 
 # golangci-lint version pinned to match .github/workflows/ci.yml's lint job.
-LINT_VERSION := v2.12.2
+LINT_VERSION := v2.16.0
+VULN_VERSION := v1.11.0
 
 # Claude Code home — `make install` drops the sf-context skill here.
 CLAUDE_DIR ?= $(HOME)/.claude
@@ -31,13 +32,16 @@ tidy: ## go mod tidy
 fmt: ## gofmt the tree
 	gofmt -w .
 
+fmt-check: ## Check Go formatting
+	@files="$$(gofmt -l .)"; if [ -n "$$files" ]; then printf '%s\n' "$$files"; exit 1; fi
+
 vet: ## go vet ./...
 	go vet ./...
 
 # Prefers an already-installed golangci-lint (fast, no network); an absent
 # binary prints how to get one rather than hard-failing the target, since
 # CI installs it separately and a missing local tool shouldn't block `check`.
-lint: ## Run golangci-lint, pinned to CI's v2.12.2
+lint: ## Run golangci-lint, pinned to CI's v2.16.0
 	@if command -v golangci-lint >/dev/null 2>&1; then \
 		golangci-lint run; \
 	else \
@@ -48,6 +52,17 @@ lint: ## Run golangci-lint, pinned to CI's v2.12.2
 
 # Pre-commit gate: vet + lint + tests.
 check: vet lint test ## Pre-commit gate (vet + lint + test)
+
+vuln: ## Check reachable Go vulnerabilities
+	go run golang.org/x/vuln/cmd/govulncheck@$(VULN_VERSION) ./...
+
+verify: ## Verify modules, build, format, vet, lint, test and scan dependencies
+	@command -v golangci-lint >/dev/null 2>&1 || { echo "Install golangci-lint $(LINT_VERSION) before running verify."; exit 1; }
+	go mod download
+	go mod verify
+	go mod tidy -diff
+	go build ./...
+	$(MAKE) fmt-check check vuln
 
 # Build and symlink `sf` into BINDIR so it's on $PATH (no shell aliases),
 # and refresh shell completions. `sf claude <project>` then launches Claude

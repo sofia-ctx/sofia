@@ -68,7 +68,7 @@ func applyWithJournal(plan *Plan, acceptWarnings bool, journalDir string, checkp
 	if err != nil {
 		return nil, err
 	}
-	defer r.Close()
+	defer func() { _ = r.Close() }()
 	if err := noSymlinks(r, path.Join(journal, "lock")); err != nil {
 		return nil, err
 	}
@@ -87,7 +87,7 @@ func applyWithJournal(plan *Plan, acceptWarnings bool, journalDir string, checkp
 	if err != nil {
 		return nil, fmt.Errorf("cannot acquire move lock (check an existing transaction before removing a stale lock): %w", err)
 	}
-	defer lock.Close()
+	defer func() { _ = lock.Close() }()
 	keepLock := false
 	defer func() {
 		if !keepLock {
@@ -390,7 +390,7 @@ func writeExclusive(r *os.Root, name string, data []byte, mode fs.FileMode) erro
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	if _, err := f.Write(data); err != nil {
 		return err
 	}

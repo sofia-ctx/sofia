@@ -26,8 +26,8 @@ func collectSummary(f *os.File, tracker *calllog.Tracker) {
 	if f == nil {
 		return
 	}
-	defer os.Remove(f.Name())
-	defer f.Close()
+	defer func() { _ = os.Remove(f.Name()) }()
+	defer func() { _ = f.Close() }()
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return
 	}
