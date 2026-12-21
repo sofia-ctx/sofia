@@ -116,3 +116,10 @@ sf history --tool grep --source agent   # raw_tokens (the grep equivalent) is wr
 ## Grouped text
 
 On a PHP forum module, one literal recipient identifier returned 128 hits. On the same first 30 hits and with footers disabled, the call log measured 867 estimated output tokens (3,466 bytes) by default and 682 (2,728 bytes) with `--group`. The gain comes from repeated paths and scopes. With one hit per file the extra headings can cost more. The grouped view preserves the same page counters. Neither output covers the 98 hits beyond the per-pattern cap.
+
+
+## Search restricted to selected paths
+
+Local Xcraft checkout, same literal pattern and PHP extension filter in both builds. Seven timed runs per case and build after warmup, alternating build order, with GOMAXPROCS=4. Median time fell from 85.86 to 22.01 ms for one file, from 86.33 to 4.91 ms for one directory, and from 84.64 to 21.86 ms for a file plus a directory. The control without path restrictions took 242.17 and 236.97 ms.
+
+The old build walked the full tree before applying the path filter. The new build opens selected files directly and starts the walk at selected directories. Tracing the single-file command counted 11,050 getdents64 calls before the change and 13 after it, including process startup. All 246 archived commands matched stdout, stderr and exit status. Output size and estimated output tokens are identical for the replayed commands.

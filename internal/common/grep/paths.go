@@ -8,8 +8,7 @@ import (
 )
 
 type pathScope struct {
-	files  map[string]bool
-	dirs   []string
+	paths  []string
 	issues []string
 }
 
@@ -17,7 +16,6 @@ func (s *pathScope) add(root, name string) error {
 	if !filepath.IsLocal(name) {
 		return fmt.Errorf("expected a relative path under --root")
 	}
-	path := filepath.Join(root, name)
 	// Reject links in every component before inspecting descendants.
 	info, err := os.Lstat(root)
 	if err != nil {
@@ -39,14 +37,10 @@ func (s *pathScope) add(root, name string) error {
 			return fmt.Errorf("symbolic link")
 		}
 	}
-	switch {
-	case info.IsDir():
-		s.dirs = append(s.dirs, strings.TrimSuffix(path, string(filepath.Separator))+string(filepath.Separator))
-	case info.Mode().IsRegular():
-		s.files[path] = true
-	default:
+	if !info.IsDir() && !info.Mode().IsRegular() {
 		return fmt.Errorf("expected file or directory")
 	}
+	s.paths = append(s.paths, name)
 	return nil
 }
 
@@ -54,7 +48,7 @@ func selectedPaths(root string, paths []string) (*pathScope, error) {
 	if len(paths) == 0 {
 		return nil, nil
 	}
-	s := &pathScope{files: make(map[string]bool)}
+	s := &pathScope{}
 	seen := make(map[string]bool)
 	for _, name := range paths {
 		if seen[name] {
@@ -65,21 +59,8 @@ func selectedPaths(root string, paths []string) (*pathScope, error) {
 			s.issues = append(s.issues, fmt.Sprintf("%q: %v", name, err))
 		}
 	}
-	if len(s.files) == 0 && len(s.dirs) == 0 {
+	if len(s.paths) == 0 {
 		return nil, fmt.Errorf("no valid --path: %s", strings.Join(s.issues, ", "))
 	}
 	return s, nil
-}
-
-func (s *pathScope) matches(path string) bool {
-	if s.files[path] {
-		return true
-	}
-	for _, prefix := range s.dirs {
-		if strings.HasPrefix(path, prefix) {
-			info, err := os.Lstat(path)
-			return err == nil && info.Mode().IsRegular()
-		}
-	}
-	return false
 }

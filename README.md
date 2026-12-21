@@ -104,7 +104,7 @@ sf grep -l --ext php 'UserRepository'
 sf grep --path src/Auth --path config/routes.php -C 2 'loadUser'
 ```
 
-Use `--path` once per file or directory relative to `--root`. Directories include descendants. Overlapping paths do not duplicate hits. Extension filters and ignored directories still apply. Positional arguments are always search patterns. Absolute paths, paths outside the root and symbolic links are rejected. If some paths are invalid, the command keeps results for valid paths, reports errors (`path_errors` in JSON) and exits nonzero. If all paths are invalid, the command fails without searching the whole tree.
+Use `--path` once per file or directory relative to `--root`. The search opens selected files directly and walks the descendants of selected directories. Overlapping paths do not duplicate hits. Extension filters and ignored directories still apply. Positional arguments are always search patterns. Absolute paths, paths outside the root and symbolic links are rejected. If some paths are invalid, the command keeps results for valid paths, reports errors (`path_errors` in JSON) and exits nonzero. If all paths are invalid, the command fails without searching the whole tree.
 
 Use `-i` to ignore case, `-w` for literal whole words and repeated `-e` to pass patterns (including ones beginning with a dash). Explicit patterns precede positional ones. Identical patterns are merged. `--limit` aliases `--max-total`. For plain text, a targeted `rg` may suffice.
 

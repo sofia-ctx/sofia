@@ -252,11 +252,18 @@ func scan(opts Options, root string) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	files, walkErrs := walker.Files(walker.Options{
+	walkOptions := walker.Options{
 		Root:       root,
 		IgnoreDirs: ignoreDirs,
 		Exts:       exts,
-	})
+	}
+	var files <-chan string
+	var walkErrs <-chan error
+	if scope == nil {
+		files, walkErrs = walker.Files(walkOptions)
+	} else {
+		files, walkErrs = walker.FilesUnder(walkOptions, scope.paths)
+	}
 
 	type fileResult struct {
 		path      string
@@ -290,9 +297,6 @@ func scan(opts Options, root string) (*Result, error) {
 		go func() {
 			defer wg.Done()
 			for path := range files {
-				if scope != nil && !scope.matches(path) {
-					continue
-				}
 				hits, lines, err := matcher.ScanFile(path, mopts)
 				if err != nil {
 					// Binary / over-long-line files are skipped, not fatal —
