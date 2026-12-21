@@ -45,7 +45,7 @@ For authenticated checksum verification, see [verifying a release](docs/release-
 ## Requirements
 
 - Linux/macOS (Windows via `go install`), shell — Fish or Bash (for completion)
-- Go ≥ 1.24 only to build from source (this repository is tested on 1.25)
+- Go 1.26 or later to build from source (CI uses Go 1.26.12)
 
 ## Build
 

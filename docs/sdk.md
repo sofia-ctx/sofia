@@ -64,7 +64,15 @@ Supported syntax is parsed directly, preserving DNF constituents and hook bodies
 
 `php.SliceMany(src, symbols)` parses once and returns a `[]php.SourceSlice` in request order, with available names on any miss. Check the top-level error for parse failure and each result's `Err` for missing or ambiguous selectors. Each successful result includes `Symbol`, original `Text`, and one-based inclusive `StartLine` and `EndLine`. `php.Declarations(src, bareName)` returns every matching named function and method in source order using short function names or `Type::method`. Equal short names from different namespaces remain separate. Both require a clean original parse and skip anonymous classes.
 
-Compatibility note for release: summary fields are additive, but promoted properties now appear in `Properties`, `Partial` covers all recovered parses, and `Slice` rejects malformed or ambiguous input previously tolerated. Consumers relying on those behaviors need migration and the version treatment required by the policy below.
+Migrating to v0.21.0:
+
+- Use Go 1.26 or later for source builds and SDK consumers.
+- `Properties` now includes promoted constructor properties. Remove any separate
+  promoted-property pass that would count or emit them twice.
+- Treat `Partial: true` as an incomplete summary, including normalized recovery.
+  Use `ReadStrict` when a complete original-source parse is required.
+- `Slice` rejects malformed or ambiguous input previously tolerated. Qualify
+  ambiguous selectors and handle parse errors before using returned source ranges.
 
 Known backend limitation in v0.1.1: a heredoc/nowdoc closing label followed by a space before punctuation can be missed by the lexer. Such source may be reported as partial with indentation diagnostics, and strict reads/slices reject it. This is a parser limitation, not proof that the PHP source is invalid. The adapter does not suppress these diagnostics or silently rewrite the source. Upgrading the backend requires rerunning modern-syntax, recovery, byte-position and concurrent-reader tests.
 
@@ -79,7 +87,8 @@ Known backend limitation in v0.1.1: a heredoc/nowdoc closing label followed by a
 ## Semver policy
 
 `pkg/` is sofia's public API surface: breaking a signature, a type, or an
-observable behavior there is a major-version bump. `internal/` is not
+observable behavior there requires a major-version bump after 1.0. During
+0.x development, incompatible changes are documented and shipped in a new minor release. `internal/` is not
 covered by this — anything under `internal/` (including packages that
 happen to have moved out of it in the past) can change shape between
 patch releases without notice. sofia itself keeps dogfooding `pkg/` — the
