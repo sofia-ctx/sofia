@@ -80,6 +80,11 @@ func (e *outputLimitError) Error() string {
 func encodePage(page *Result, opts Options) ([]byte, error) {
 	var output bytes.Buffer
 	counter := &calllog.Counter{W: &output}
+	if opts.Format != "json" && len(page.PathErrors) > 0 {
+		for _, issue := range page.PathErrors {
+			fmt.Fprintln(counter, "incomplete --path:", issue)
+		}
+	}
 	switch opts.Format {
 	case "", "toon":
 		switch {

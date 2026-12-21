@@ -25,6 +25,7 @@ import (
 )
 
 type Options struct {
+	Paths           []string
 	Root            string
 	Patterns        []string
 	Format          string // "toon" | "md" | "json"
@@ -62,10 +63,11 @@ type PatternResult struct {
 }
 
 type Result struct {
-	Patterns []*PatternResult `json:"patterns"`
-	Empty    []string         `json:"empty,omitempty"`
-	Skipped  int              `json:"skipped,omitempty"` // files skipped: binary or over-long lines
-	Page     *Page            `json:"page,omitempty"`
+	PathErrors []string         `json:"path_errors,omitempty"`
+	Patterns   []*PatternResult `json:"patterns"`
+	Empty      []string         `json:"empty,omitempty"`
+	Skipped    int              `json:"skipped,omitempty"` // files skipped: binary or over-long lines
+	Page       *Page            `json:"page,omitempty"`
 
 	matchingFiles []string
 	contextLines  map[string][]string
@@ -161,6 +163,9 @@ func run(opts Options, w io.Writer) (*Page, error) {
 		renderErr = errors.Join(renderErr, err)
 	}
 	tracker.RecordOutput(cw)
+	if len(result.PathErrors) > 0 {
+		renderErr = errors.Join(renderErr, fmt.Errorf("incomplete search, invalid --path: %s", strings.Join(result.PathErrors, ", ")))
+	}
 	tracker.Finish(renderErr)
 	return result.Page, renderErr
 }
@@ -243,6 +248,10 @@ func scan(opts Options, root string) (*Result, error) {
 		}
 	}
 
+	scope, err := selectedPaths(root, opts.Paths)
+	if err != nil {
+		return nil, err
+	}
 	files, walkErrs := walker.Files(walker.Options{
 		Root:       root,
 		IgnoreDirs: ignoreDirs,
@@ -281,6 +290,9 @@ func scan(opts Options, root string) (*Result, error) {
 		go func() {
 			defer wg.Done()
 			for path := range files {
+				if scope != nil && !scope.matches(path) {
+					continue
+				}
 				hits, lines, err := matcher.ScanFile(path, mopts)
 				if err != nil {
 					// Binary / over-long-line files are skipped, not fatal —
@@ -324,6 +336,9 @@ func scan(opts Options, root string) (*Result, error) {
 	}
 
 	final := &Result{}
+	if scope != nil {
+		final.PathErrors = scope.issues
+	}
 	if opts.Context > 0 {
 		final.contextLines = make(map[string][]string)
 	}

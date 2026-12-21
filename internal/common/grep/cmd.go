@@ -65,6 +65,7 @@ All arguments after "--" are patterns, including anything resembling a flag.`,
 		SilenceUsage: true,
 	}
 
+	cmd.Flags().StringArrayVar(&opts.Paths, "path", nil, "restrict to a file or directory relative to --root (repeatable); positional arguments are patterns; invalid paths report an error and keep other results")
 	cmd.Flags().StringVar(&rootFlag, "root", ".", "directory to search (default: cwd)")
 	cmd.Flags().BoolVar(&opts.CaseSensitive, "case", true, "case-sensitive search")
 	cmd.Flags().BoolVarP(&ignoreCase, "ignore-case", "i", false, "ignore case (same as --case=false)")

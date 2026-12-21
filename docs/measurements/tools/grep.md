@@ -4,6 +4,10 @@
 trees (a production PHP/Symfony codebase, and sofia's own Go tree), plus one
 point case on a separate codebase.
 
+## Narrowing a known path
+
+On five historical source snapshots, 100 successful scoped searches were replayed with only `--path` removed. The scoped commands returned 234,657 bytes versus 566,856 bytes without the filter. Output shrank on 73 requests, stayed identical on 26 and grew on one. Five unsuccessful scoped commands were excluded from this size comparison. These are stdout bytes. They do not measure billed tokens or guarantee a correct diagnosis. A narrow search can hide relevant calls in other files. Use the filter when the target is known and keep the initial search broad when looking for consumers.
+
 ## Methodology
 
 - Heuristic — `internal/tokens.Estimate`.
