@@ -73,7 +73,7 @@ func TestPartialPaths(t *testing.T) {
 					t.Fatalf("invalid result %v %s", e, out)
 				}
 			}
-			if flags != nil && len(flags) > 0 && flags[0] == "-l" {
+			if len(flags) > 0 && flags[0] == "-l" {
 				break
 			}
 		}
