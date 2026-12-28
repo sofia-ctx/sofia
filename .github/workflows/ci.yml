@@ -64,7 +64,7 @@ jobs:
         with:
           go-version: '1.26.12'
 
-      - uses: golangci/golangci-lint-action@d583c34f0599d37dbac4a198b9c83201be380893 # v9.3.0
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           # v6 of this action can't drive golangci-lint v2 at all. Pinned
           # rather than "latest": that resolved to a v1.x binary, which can't
