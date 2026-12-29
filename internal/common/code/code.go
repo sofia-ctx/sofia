@@ -39,6 +39,7 @@ import (
 )
 
 type Options struct {
+	at           *pointOptions
 	numbered     map[string][]string // selectors by input path, with source coordinates
 	Inputs       []string            // one or more source files, directories, or glob patterns
 	Format       string              // toon | md | json
@@ -105,6 +106,9 @@ const supportedExtLabel = "Go (.go), PHP (.php), Python (.py), TS/JS/Vue (.ts/.t
 // Multiple files are summarised in parallel and aggregated in input order.
 func Run(opts Options, w io.Writer) error {
 	args := []string{"--format=" + opts.Format}
+	if opts.at != nil {
+		args = append(args, opts.at.key())
+	}
 	if opts.numbered == nil {
 		args = append(args, opts.Inputs...)
 	} else {
@@ -116,7 +120,11 @@ func Run(opts Options, w io.Writer) error {
 				args = append(args, path)
 			}
 			for _, name := range opts.numbered[path] {
-				args = append(args, path+"::"+name)
+				if opts.at != nil {
+					args = append(args, path+":"+name)
+				} else {
+					args = append(args, path+"::"+name)
+				}
 			}
 		}
 	}
@@ -234,6 +242,9 @@ func keyParts(opts Options) []string {
 	}
 	for _, s := range opts.Symbols {
 		parts = append(parts, "sym="+s)
+	}
+	if opts.at != nil {
+		parts = append(parts, opts.at.key())
 	}
 	for fileIndex, p := range opts.Inputs {
 		if opts.numbered != nil && len(opts.numbered[p]) == 0 {

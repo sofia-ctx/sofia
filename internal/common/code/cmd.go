@@ -19,11 +19,17 @@ func NewCommand() *cobra.Command {
 		brief    bool
 		force    bool
 		lines    bool
+		at       bool
+		points   pointOptions
 	)
 	cmd := &cobra.Command{
 		Use:   "code <file|dir|glob...> | <file> <symbol...> | <file::symbol...>",
 		Short: "Structural summary of source files, without bodies",
-		Long: `code prints a compact structure of a source file — without function
+		Long: `sf code --at path/file.php:42 [other.ts:15 ...] prints numbered context
+around search hits, with enclosing declaration coordinates when known.
+Use -C N for neighbors or --whole for the enclosing declaration.
+
+code prints a compact structure of a source file — without function
 bodies — so you needn't cat the whole file just to see its shape/API
 (the same files get re-read many times per session, and that's where read
 tokens go). It dispatches by extension and summarises several files in
@@ -112,10 +118,28 @@ or per-selection errors, with {file, summary} for bare paths. Summary flags are 
 	cmd.Flags().BoolVar(&brief, "brief", false, "names and signatures only — drop field/member/value detail (for multi-file/directory maps)")
 	cmd.Flags().BoolVar(&force, "force", false, "re-emit the full output even if this exact call was answered moments ago (skip the dedup stub)")
 	cmd.Flags().BoolVarP(&lines, "lines", "n", false, "PHP and TS/JS/Vue: numbered overview or selected source ranges")
+	cmd.Flags().BoolVar(&at, "at", false, "inspect PHP/TS/JS/Vue FILE:LINE locations")
+	cmd.Flags().IntVarP(&points.context, "context", "C", 5, "neighbor lines for --at")
+	cmd.Flags().BoolVar(&points.whole, "whole", false, "show the entire identified declaration for --at")
 	cliflags.AttachFormatFlags(cmd, &format)
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		opts := Options{Format: format, ExportedOnly: exported, API: api, Brief: brief, Force: force}
+		if at {
+			if points.context < 0 || points.whole && cmd.Flags().Changed("context") {
+				return errors.New("use --at with either -C N (N >= 0) or --whole")
+			}
+			opts.at = &points
+			var err error
+			opts.Inputs, opts.numbered, err = pointInputs(args)
+			if err != nil {
+				return err
+			}
+			return Run(opts, cmd.OutOrStdout())
+		}
+		if points.whole || cmd.Flags().Changed("context") {
+			return errors.New("-C and --whole require --at FILE:LINE")
+		}
 		// Inspect every argument before classifying a bare path as the
 		// only file. A later file::symbol is never a symbol in it.
 		batch := slices.ContainsFunc(args, isFileSelector)

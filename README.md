@@ -189,6 +189,8 @@ Reference search covers `.php` syntax and text hints in `.inc`, `.phtml`, `.json
 
 ### `sf code` — structural summary of a source file (Go + PHP + Python + TS/JS/Vue)
 
+After a search, use `sf code --at Task.php:24 Task.php:26 panel.ts:12` to see numbered lines with five lines of context on each side and the smallest known enclosing declaration. Use `-C 0` for the exact lines or `--whole` for the declaration. PHP, TS, JS and Vue use one-based original file positions. Adjacent or overlapping ranges in the same scope merge. If the declaration is unknown or ambiguous, the preview still works and `--whole` reports an error. JSON blocks include `file`, requested `lines`, optional `scope`, and the selected range and text or an error. A failed lookup preserves the other ranges and exits nonzero.
+
 A compact structural summary of a file **without function bodies**: for Go —
 package, imports, types (struct fields + tags, interface methods), function
 and method signatures, const/var; for PHP — namespace, class/interface/trait/

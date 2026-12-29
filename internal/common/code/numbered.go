@@ -126,6 +126,9 @@ func numberedSlices(path string, raw []byte, symbols []string) ([]sourcelines.Sl
 // Coordinates are part of the requested answer. A raw fallback would lose
 // them, and could hide an unresolved selector behind an unrelated full file.
 func runNumbered(w io.Writer, opts Options) (int, int64, error) {
+	if opts.at != nil {
+		return runPoints(w, opts)
+	}
 	if len(opts.Inputs) == 1 && len(opts.numbered[opts.Inputs[0]]) == 0 {
 		return runOverview(w, opts.Inputs[0], opts.Format)
 	}
