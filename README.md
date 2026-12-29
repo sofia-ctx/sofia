@@ -317,6 +317,8 @@ sf worktrees --www ~/code  # scan a different parent directory
 
 ### `sf doctor` — installation health
 
+The `calllog` check opens the configured history file for append without inserting a sample call. It can create an empty file. This tests current access and cannot reconstruct missing entries.
+
 Not a token tool but insurance against a silent deploy gap: one call checks
 that the local `sf` install is current and working.
 

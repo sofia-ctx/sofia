@@ -20,6 +20,7 @@ func NewCommand() *cobra.Command {
                 trap that silently makes the agent run outdated tools)
   - path        does ` + "`sf`" + ` on $PATH resolve to the running binary?
   - completions are the shell-completion scripts installed?
+  - calllog     can this process open the history file for appending?
   - claude      is the claude CLI (needed by ` + "`sf claude`" + `) present?
 
 Exit code is non-zero when a check FAILs (e.g. a stale binary) so it can gate

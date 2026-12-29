@@ -379,14 +379,12 @@ func checkClaude() Check {
 	return c
 }
 
-// checkCalllog reports the shared call-log path (informational).
+// Exercise the same open as an actual call, without writing a fake entry.
 func checkCalllog() Check {
-	c := Check{Name: "calllog", Status: statusOK}
-	p := calllog.Path()
-	if fileExists(p) {
-		c.Detail = p
-	} else {
-		c.Detail = p + " (not created yet)"
+	c := Check{Name: "calllog", Status: statusOK, Detail: calllog.Path()}
+	if err := calllog.CheckAppend(); err != nil {
+		c.Status = statusFail
+		c.Detail = "cannot open call history for append: " + err.Error()
 	}
 	return c
 }

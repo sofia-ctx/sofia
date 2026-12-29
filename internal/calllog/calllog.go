@@ -13,6 +13,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -170,11 +171,7 @@ func appendEntry(e Entry) error {
 	if underTest() && os.Getenv("SOFIA_LOG_DIR") == "" {
 		return nil
 	}
-	path := Path()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	f, err := openAppend()
 	if err != nil {
 		return err
 	}
@@ -182,6 +179,25 @@ func appendEntry(e Entry) error {
 	enc := json.NewEncoder(f)
 	enc.SetEscapeHTML(false)
 	return enc.Encode(e)
+}
+
+func openAppend() (*os.File, error) {
+	path := Path()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return nil, err
+	}
+	if st, err := os.Stat(path); err == nil && !st.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", path)
+	}
+	return os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+}
+
+func CheckAppend() error {
+	f, err := openAppend()
+	if err != nil {
+		return err
+	}
+	return f.Close()
 }
 
 // Read loads every entry from the shared call log, in append order (oldest
