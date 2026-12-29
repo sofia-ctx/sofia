@@ -41,7 +41,10 @@ var RootCmd = &cobra.Command{
 	Use:   "sf",
 	Short: "SF (Sophia Foundation) — structural, auditable context for LLM coding agents",
 	Long: `SF (Sophia Foundation / Source Fabric) — a single fast binary for scanning a
-project's code and assembling compact, structural context for an LLM agent.`,
+project's code and assembling compact, structural context for an LLM agent.
+
+Use sf --machine COMMAND [args] for a single JSON object with exit,
+data and optional diagnostics, even if your terminal merges stderr.`,
 	Version:      version.Version,
 	SilenceUsage: true,
 	// main() prints the error once; let it own that so we don't get a

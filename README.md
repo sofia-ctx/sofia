@@ -88,6 +88,10 @@ binary; they're equivalent:
 ./bin/common/grep --root=/path/to/project --ext=php "DeleteUser"
 ```
 
+### Machine output
+
+Put `--machine` first, for example `sf --machine code --at Task.php:24`. The host requests JSON, disables the footer and emits one compact JSON object even when the command fails. Check `exit` (also the process status), keep any partial `data` and inspect `diagnostic` for stderr. Plain text or a stream of JSON documents appears in `text`. Empty fields may be absent. The wrapper consumes stdin normally and logs the underlying command once with its usual argument privacy settings. It buffers up to 64 MiB of stdout and 1 MiB of stderr. Beyond either bound it returns a nonzero diagnostic without a truncated document. Use the ordinary command for streaming output.
+
 ### `sf grep` — cross-project search with enclosing context
 
 Cross-project TOON-grep for arbitrary searches (a class name, a chunk of SQL,

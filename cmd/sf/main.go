@@ -19,6 +19,9 @@ func agentFooterDefault() {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--machine" {
+		os.Exit(machine(os.Args[2:], os.Stdout))
+	}
 	agentFooterDefault()
 	// Graft discovered plugins onto the command tree before dispatch. Reads
 	// the cached metadata index, so this doesn't fork any plugin.
